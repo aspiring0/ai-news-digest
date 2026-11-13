@@ -101,6 +101,8 @@ def hot(request: Request, page: int = 1, personal: int = 0):
                 "core": cached.get("core", ""),
                 "plain": (plain[:160] + "…") if len(plain) > 160 else plain,
             }
+    # 侧栏「当前热点 TOP10」：客观热榜（不随 personal 画像变），复用故事缓存
+    top10, _ = db.get_hot_stories(page=1, per_page=10)
     return templates.TemplateResponse(
         request,
         "hot.html",
@@ -110,6 +112,7 @@ def hot(request: Request, page: int = 1, personal: int = 0):
             "lead_summary": lead_summary,
             "personal": bool(personal),
             "has_profile": profile_mod.load_profile() is not None,
+            "top10": top10,
         },
     )
 

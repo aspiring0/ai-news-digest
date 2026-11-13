@@ -1,48 +1,73 @@
 {% extends "_base.html" %}
 {% block title %}今日热榜 · AI 资讯聚合{% endblock %}
 {% block nav_active %}hot{% endblock %}
+{% block wrap_mod %}wide{% endblock %}
 {% block content %}
 {% if items %}
 <section class="lead">
   <div class="lead-left">
-    <div class="lead-brand">AI / NOW · 高信号 AI 资讯流</div>
+    <div class="lead-brand">TOP STORY · 高信号 AI 资讯流</div>
     <a class="lead-title" href="{{ items[0].url if items[0].url.startswith('http') else '#' }}" target="_blank" rel="noopener">{{ items[0].title }}</a>
     {% if lead_summary %}
     <p style="margin:0 0 4px;font-size:14px"><b>{{ lead_summary.core }}</b></p>
-    <p style="margin:0 0 8px;color:var(--muted);font-size:13px;max-width:60ch">{{ lead_summary.plain }}</p>
+    <p style="margin:0 0 10px;color:var(--muted);font-size:13px;max-width:62ch">{{ lead_summary.plain }}</p>
     <button class="lead-why" onclick='openSummary({{ items[0].url|tojson }}, {{ items[0].title|tojson }})'>展开完整 AI 解读 →</button>
     {% else %}
-    <button class="lead-why" onclick='openSummary({{ items[0].url|tojson }}, {{ items[0].title|tojson }})'>为什么重要 · 点开 AI 解读 →</button>
+    <button class="lead-why" onclick='openSummary({{ items[0].url|tojson }}, {{ items[0].title|tojson }})'>为什么重要 · 点开 AI 解读</button>
     {% endif %}
   </div>
   <div class="lead-score" title="hot_score = 原始分 × 0.5^(小时/48)"><span>衰减热度</span><b>{{ '%.1f'|format(items[0].hot_score) }}</b></div>
 </section>
 {% endif %}
-<h1>今日热榜</h1>
-<p class="hint">按故事热度排序（同一事件多源合并为一席，多源 +15%/源加成）。点击标题前往原文，「点开汇总」看 AI 解读。共 {{ stats.total }} 条在库。</p>
-{% if items %}
-  {% include "_chips.html" %}
-  <p style="margin:-6px 0 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-    <label class="unread-toggle"><input type="checkbox" id="only-unread"> 只看未读</label>
-    <a class="chip {{ 'active' if personal else '' }}" href="{{ '/hot?personal=1' if not personal else '/hot' }}" title="按兴趣画像排序：喜欢的加分、不感兴趣的消失">{{ '★ 为我精选' if not personal else '← 返回普通热榜' }}</a>
-  </p>
-  {% if personal and not has_profile %}
-  <p class="hint" style="color:var(--amber-text);margin:-6px 0 12px">还没有兴趣画像：去 ⚙ 设置 →「兴趣画像」点「学习画像」（会用你的行为日志蒸馏一次）。</p>
-  {% endif %}
-  {% for it in items %}{% set rank = loop.index + (page - 1) * 20 %}{% include "_item.html" %}{% endfor %}
-  <div class="pager">
-    {% if page > 1 %}<a href="/hot?page={{ page - 1 }}{% if personal %}&personal=1{% endif %}">← 上一页</a>{% endif %}
-    <span class="cur">第 {{ page }} / {{ total_pages }} 页 · 配额后共 {{ total }} 条</span>
-    {% if page < total_pages %}<a href="/hot?page={{ page + 1 }}{% if personal %}&personal=1{% endif %}">下一页 →</a>{% endif %}
+<div class="layout">
+  <div class="main-col">
+    <h1>今日热榜</h1>
+    <p class="hint">按故事热度排序（同一事件多源合并为一席，多源 +15%/源加成）。点击标题前往原文，「点开汇总」看 AI 解读。</p>
+    {% if items %}
+      {% include "_chips.html" %}
+      <p style="margin:2px 0 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <label class="unread-toggle"><input type="checkbox" id="only-unread"> 只看未读</label>
+        <a class="chip {{ 'active' if personal else '' }}" href="{{ '/hot?personal=1' if not personal else '/hot' }}" title="按兴趣画像排序：喜欢的加分、不感兴趣的消失">{{ '★ 为我精选' if not personal else '← 返回普通热榜' }}</a>
+      </p>
+      {% if personal and not has_profile %}
+      <p class="hint" style="color:var(--amber-text);margin:-6px 0 12px">还没有兴趣画像：去 ⚙ 设置 →「兴趣画像」点「学习画像」（会用你的行为日志蒸馏一次）。</p>
+      {% endif %}
+      {% for it in items %}{% set rank = loop.index + (page - 1) * 20 %}{% include "_item.html" %}{% endfor %}
+      <div class="pager">
+        {% if page > 1 %}<a href="/hot?page={{ page - 1 }}{% if personal %}&personal=1{% endif %}">← 上一页</a>{% endif %}
+        <span class="cur">第 {{ page }} / {{ total_pages }} 页 · 配额后共 {{ total }} 条</span>
+        {% if page < total_pages %}<a href="/hot?page={{ page + 1 }}{% if personal %}&personal=1{% endif %}">下一页 →</a>{% endif %}
+      </div>
+    {% else %}
+      <div class="empty" style="text-align:left;padding:24px 28px;line-height:2">
+        <b>👋 欢迎使用，三步上手：</b><br>
+        ① 现在就等着——首次抓取正在后台进行（约 1 分钟），完成后本页自动有数据；<br>
+        ② 想解锁 <b>AI 摘要</b>：右上角「⚙ 设置」→ 任选一家模型平台（DeepSeek/智谱/Kimi…）填 key 并设为默认；<br>
+        ③ 想订阅自己的源：设置 →「自定义 RSS 源」粘贴地址即可，零代码。<br>
+        <span style="color:var(--muted);font-size:12px">刷新本页查看抓取进度；顶栏「↻ 刷新」可手动触发一轮抓取。</span>
+      </div>
+    {% endif %}
+    <p class="stats-line">数据每 4 小时自动刷新 · 只保留 14 天</p>
   </div>
-{% else %}
-  <div class="empty" style="text-align:left;padding:24px 28px;line-height:2">
-    <b>👋 欢迎使用，三步上手：</b><br>
-    ① 现在就等着——首次抓取正在后台进行（约 1 分钟），完成后本页自动有数据；<br>
-    ② 想解锁 <b>AI 摘要</b>：右上角「⚙ 设置」→ 任选一家模型平台（DeepSeek/智谱/Kimi…）填 key 并设为默认；<br>
-    ③ 想订阅自己的源：设置 →「自定义 RSS 源」粘贴地址即可，零代码。<br>
-    <span style="color:var(--muted);font-size:12px">刷新本页查看抓取进度；顶栏「↻ 刷新」可手动触发一轮抓取。</span>
-  </div>
-{% endif %}
-<p class="stats-line">数据每 4 小时自动刷新 · 只保留 14 天</p>
+  <aside class="side">
+    {% if top10 %}
+    <div class="side-card">
+      <div class="side-head">当前热点 TOP10</div>
+      {% for it in top10 %}
+      <a class="hot-item" href="{{ it.url if it.url.startswith('http') else '#' }}" target="_blank" rel="noopener" title="{{ it.title }}">
+        <span class="side-rank {{ 'r%d'|format(loop.index) if loop.index <= 3 else '' }}">{{ loop.index }}</span>
+        <span class="hot-title">{{ it.title_cn or it.title }}</span>
+        <span class="hot-val">{{ '%.0f'|format(it.hot_score) }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="side-card side-stats">
+      <div class="row-s"><span>在库资讯</span><b>{{ stats.total }} 条</b></div>
+      <div class="row-s"><span>信息源</span><b>31 个</b></div>
+      <div class="row-s"><span>更新周期</span><b>每 4 小时</b></div>
+      <div class="row-s"><span>数据保留</span><b>14 天</b></div>
+    </div>
+  </aside>
+</div>
 {% endblock %}
