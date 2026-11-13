@@ -23,6 +23,7 @@ from . import (
     ossinsight,
     producthunt,
     qbitai,
+    reddit_locallama,
     rundown,
     superhuman,
     techcrunch,
@@ -76,6 +77,7 @@ FETCHERS = [
     xai,
     cohere,
     arxiv,
+    reddit_locallama,
 ]
 
 __all__ = ["FETCHERS"]

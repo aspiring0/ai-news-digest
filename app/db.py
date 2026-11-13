@@ -195,6 +195,28 @@ def init_db() -> None:
             )
             """
         )
+        # v0.4.9 模型雷达：OpenRouter 全量模型快照（价格/上下文/免费档/评测分），
+        # 每轮抓取 REPLACE 全量，diff 出的事件写入 news_items（源=模型雷达）
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS model_snapshot (
+                model_id TEXT PRIMARY KEY,   -- OpenRouter id（如 anthropic/claude-fable-5.2）
+                name TEXT NOT NULL,
+                vendor TEXT NOT NULL,
+                page TEXT NOT NULL,          -- https://openrouter.ai/{id}
+                in_per_m REAL,               -- 输入价 $/百万 token
+                out_per_m REAL,              -- 输出价 $/百万 token
+                ctx_k INTEGER,               -- 上下文（千 token）
+                is_free INTEGER NOT NULL DEFAULT 0,
+                open_weights INTEGER NOT NULL DEFAULT 0,
+                aa_index REAL,               -- Artificial Analysis 智能指数（OpenRouter 附带）
+                created_at TEXT,             -- 模型上线时间（OpenRouter created）
+                first_seen TEXT NOT NULL,    -- 本站首见时间
+                last_seen TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_model_snap_free ON model_snapshot(is_free)")
 
 
 def _iso(dt: datetime | None) -> str | None:
@@ -736,3 +758,49 @@ def clear_stale_summaries(days: int = 30) -> int:
     with _connect() as conn:
         cur = conn.execute("DELETE FROM summary_cache WHERE created_at < ?", (cutoff,))
         return cur.rowcount
+
+
+# ---------------- v0.4.9：模型雷达快照存取 ----------------
+
+
+def get_model_snapshot() -> list[dict]:
+    """全量模型快照（radar.diff 的旧态输入；/models 页数据源）。"""
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT model_id, name, vendor, page, in_per_m, out_per_m, ctx_k,"
+            " is_free, open_weights, aa_index, created_at, first_seen, last_seen"
+            " FROM model_snapshot"
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def save_model_snapshot(models: list[dict], now: datetime) -> None:
+    """全量落盘：REPLACE 现存 + 删除本轮未见（下架）的模型。
+
+    models 的 dict 键与表列同名（radar.fetch_models 的输出，first_seen
+    由 radar 负责合并旧值）。
+    """
+    iso = _iso(now) or now.isoformat()
+    payload = [
+        (
+            m["id"], m["name"], m["vendor"], m["page"],
+            m["in_per_m"], m["out_per_m"], m["ctx_k"],
+            int(m["is_free"]), int(m["open_weights"]), m["aa_index"],
+            m["created_at"], m["first_seen"] or iso, iso,
+        )
+        for m in models
+    ]
+    with _connect() as conn:
+        conn.executemany(
+            "INSERT OR REPLACE INTO model_snapshot"
+            " (model_id, name, vendor, page, in_per_m, out_per_m, ctx_k, is_free,"
+            "  open_weights, aa_index, created_at, first_seen, last_seen)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            payload,
+        )
+        if models:
+            marks = ",".join("?" * len(models))
+            conn.execute(
+                f"DELETE FROM model_snapshot WHERE model_id NOT IN ({marks})",
+                [m["id"] for m in models],
+            )

@@ -49,11 +49,16 @@ def to_utc(dt: datetime | None) -> datetime | None:
     return dt.astimezone(timezone.utc)
 
 
-def parse_rss(url: str, source_name: str, limit: int = 30) -> list[NewsItem]:
-    """通用 RSS/Atom 解析：返回标题/链接/发布时间/RSS 摘要/来源名。"""
+def parse_rss(
+    url: str, source_name: str, limit: int = 30, headers: dict | None = None
+) -> list[NewsItem]:
+    """通用 RSS/Atom 解析：返回标题/链接/发布时间/RSS 摘要/来源名。
+
+    headers：可选自定义请求头（Reddit 等站对默认 UA 敏感，需带描述性 UA）。
+    """
     items: list[NewsItem] = []
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=FETCH_TIMEOUT)
+        resp = requests.get(url, headers=headers or HEADERS, timeout=FETCH_TIMEOUT)
         resp.raise_for_status()
         feed = feedparser.parse(resp.content)
         for entry in feed.entries[:limit]:

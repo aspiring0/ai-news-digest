@@ -89,6 +89,6 @@ def test_registry_includes_arxiv():
     from app.fetchers import FETCHERS
 
     names = [m.SOURCE_NAME for m in FETCHERS]
-    assert len(FETCHERS) == 31
+    assert len(FETCHERS) == 32  # v0.4.9：+r/LocalLLaMA（31 个原有源 + 1 社区流）
     assert "arXiv" in names
     assert arxiv.SCORE_CLASS == "paper"

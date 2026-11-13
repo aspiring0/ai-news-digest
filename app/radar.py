@@ -1,0 +1,254 @@
+"""模型雷达：OpenRouter 公开数据 → 自动生成内容（数据产品，非新闻抓取）。
+
+为什么单独成模块（不走 FETCHERS）：
+- 事件基于「快照 diff」而非 RSS 条目——需要读旧态、比价格、记首见时间
+- fetch_all 在各源抓取后调用 run()，事件写入 news_items（源=模型雷达）
+
+数据源（免费无 key）：GET https://openrouter.ai/api/v1/models
+一个 JSON 同时含：价格（$/token，乘 1e6 换算）、上下文长度、created 上线
+时间戳、hugging_face_id 开源权重、:free 免费档标记、AA/Design Arena 评测分。
+
+产出三类事件（写入 news_items，score_class=radar）：
+- 新模型上线：首见且 created 距今 ≤ NEW_MODEL_DAYS 天（首跑防灌水：老模型不回溯）
+- 价格变动：输入/输出每百万 token 价格变化幅度 ≥ PRICE_CHANGE_PCT
+- 免费模型：新增免费档 / 免费档下线（自己的自动化"Token 羊毛"）
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timezone
+
+import requests
+
+from . import db
+from .scorer import static_score
+
+logger = logging.getLogger("ai-news-oss")
+
+SOURCE_NAME = "模型雷达"
+API_URL = "https://openrouter.ai/api/v1/models"
+SCORE_CLASS = "radar"
+
+NEW_MODEL_DAYS = 3          # 首跑回溯窗口 & 首见判定的"新模型"上限
+PRICE_CHANGE_PCT = 20.0     # 价格变化 ≥20% 才值得一条事件
+MAX_EVENTS_PER_RUN = 25     # 单轮事件上限（防 API 结构变化导致刷屏）
+FETCH_TIMEOUT = 25
+
+
+def _now() -> datetime:
+    """当前 UTC（独立函数便于测试冻结时间）。"""
+    return datetime.now(timezone.utc)
+
+
+def _per_m(per_token: str | None) -> float | None:
+    """$/token 字符串 → $/百万 token（保留 2 位）。"""
+    try:
+        v = float(per_token) * 1_000_000
+    except (TypeError, ValueError):
+        return None
+    return round(v, 2)
+
+
+def _parse_model(e: dict) -> dict | None:
+    """OpenRouter 条目 → 归一化模型 dict（None 表示不可用条目）。"""
+    mid = (e.get("id") or "").strip()
+    name = (e.get("name") or "").strip()
+    if not mid or not name or "/" not in mid:
+        return None
+    pricing = e.get("pricing") or {}
+    in_per_m = _per_m(pricing.get("prompt"))
+    out_per_m = _per_m(pricing.get("completion"))
+    try:
+        aa = ((e.get("benchmarks") or {}).get("artificial_analysis") or {}).get(
+            "intelligence_index"
+        )
+        aa = round(float(aa), 1) if aa is not None else None
+    except (TypeError, ValueError):
+        aa = None
+    created = None
+    if e.get("created"):
+        try:
+            created = datetime.fromtimestamp(int(e["created"]), tz=timezone.utc)
+        except (TypeError, ValueError, OSError):
+            created = None
+    ctx_k = e.get("context_length") or 0
+    return {
+        "id": mid,
+        "name": name,
+        "vendor": mid.split("/", 1)[0],
+        "page": f"https://openrouter.ai/{mid}",
+        "in_per_m": in_per_m,
+        "out_per_m": out_per_m,
+        "ctx_k": int(ctx_k) // 1024 if ctx_k else 0,
+        "is_free": mid.endswith(":free") or (in_per_m == 0 and out_per_m == 0),
+        "open_weights": bool(e.get("hugging_face_id")),
+        "aa_index": aa,
+        "created_at": created,
+        "first_seen": None,  # run() 里与旧快照合并
+    }
+
+
+def fetch_models() -> list[dict]:
+    """拉取并归一化 OpenRouter 全量模型列表。"""
+    resp = requests.get(API_URL, timeout=FETCH_TIMEOUT)
+    resp.raise_for_status()
+    data = resp.json()
+    out: list[dict] = []
+    for e in data.get("data", []):
+        m = _parse_model(e)
+        if m:
+            out.append(m)
+    if not out:
+        raise RuntimeError("OpenRouter 返回 0 个模型，接口结构可能已变更")
+    return out
+
+
+# ---------------- 事件构造 ----------------
+
+
+def _price_str(m: dict) -> str:
+    if m["in_per_m"] is None or m["out_per_m"] is None:
+        return "价格未知"
+    return f"${m['in_per_m']}/${m['out_per_m']} 每百万 token"
+
+
+def _row(kind: str, title: str, summary: str, url: str) -> dict:
+    return {
+        "url": url,
+        "title": title,
+        "source_name": SOURCE_NAME,
+        "summary": summary,
+        "_kind": kind,  # 调试/打分参考（入库前剔除）
+    }
+
+
+def diff_events(current: list[dict], prev_by_id: dict[str, dict], now: datetime) -> list[dict]:
+    """快照 diff → 事件行（不含 score/fetched_at，run() 补齐）。
+
+    首跑保护：prev 为空时只报 created ≤ NEW_MODEL_DAYS 的模型，避免一次
+    灌入几百条"新模型"。
+    """
+    events: list[dict] = []
+    cur_ids = {m["id"] for m in current}
+
+    for m in current:
+        old = prev_by_id.get(m["id"])
+        # 免费变体（x:free）是独立 id：找其基础模型的旧态判断"付费→免费"
+        base_id = m["id"].rsplit(":free", 1)[0] if m["id"].endswith(":free") else None
+        base_old = prev_by_id.get(base_id) if base_id else None
+
+        if old is None:
+            if m["id"].endswith(":batch"):
+                # batch 变体与基础模型同价同规格，只入快照不产事件（避免同模型双报）
+                continue
+            if m["is_free"] and base_old is not None:
+                if not base_old.get("is_free"):
+                    summary = (
+                        f"{m['name']} 现可免费使用（OpenRouter :free 档），"
+                        f"{m['ctx_k'] or '?'}K 上下文。免费档限速、供给不稳，白嫖趁早。"
+                    )
+                    events.append(_row("free-add", f"免费上新：{m['name']}（{m['vendor']}）可免费用了", summary, f"{m['page']}#free"))
+                continue  # 基础模型已免费时，变体出现不另算事件
+            age_days = (now - m["created_at"]).days if m["created_at"] else None
+            if age_days is not None and 0 <= age_days <= NEW_MODEL_DAYS:
+                extra = []
+                if m["aa_index"] is not None:
+                    extra.append(f"AA 智能指数 {m['aa_index']}")
+                if m["open_weights"]:
+                    extra.append("开源权重")
+                summary = (
+                    f"{m['vendor']} 新模型 {m['name']} 上线 OpenRouter："
+                    f"{m['ctx_k'] or '?'}K 上下文 · {_price_str(m)}"
+                    + ("（" + "，".join(extra) + "）" if extra else "")
+                    + "。数据来自 OpenRouter 公开接口，自动发现。"
+                )
+                events.append(
+                    _row("new", f"新模型上线：{m['name']}（{m['vendor']}）· {m['ctx_k'] or '?'}K 上下文", summary, m["page"])
+                )
+            continue
+
+        # 价格变动（输出价优先报告；双方均有价且旧价>0）
+        for key, label in (("out_per_m", "输出"), ("in_per_m", "输入")):
+            new_v, old_v = m[key], old.get(key)
+            if new_v is None or old_v in (None, 0) or new_v == old_v:
+                continue
+            pct = (new_v - old_v) / old_v * 100
+            if abs(pct) >= PRICE_CHANGE_PCT:
+                arrow = "降价" if pct < 0 else "涨价"
+                summary = (
+                    f"{m['name']} 的{label}价格从 ${old_v} 调整为 ${new_v} 每百万 token"
+                    f"（{pct:+.0f}%，{arrow}）。当前 {_price_str(m)}。"
+                    "数据来自 OpenRouter 公开接口快照对比，自动发现。"
+                )
+                events.append(
+                    _row(
+                        "price",
+                        f"模型{arrow}：{m['name']} {label}价 ${old_v} → ${new_v}（{pct:+.0f}%）",
+                        summary,
+                        f"{m['page']}#price-{now:%Y%m%d}",
+                    )
+                )
+                break  # 每模型每轮最多一条价格事件
+
+        # 免费档新增（同一 id 由付费转 $0）
+        if m["is_free"] and not old.get("is_free"):
+            summary = (
+                f"{m['name']} 现可免费使用（$0 定价），"
+                f"{m['ctx_k'] or '?'}K 上下文。免费档限速、供给不稳，白嫖趁早。"
+            )
+            events.append(_row("free-add", f"免费上新：{m['name']}（{m['vendor']}）可免费用了", summary, f"{m['page']}#free"))
+
+    # 免费档下线（旧快照里免费，本轮已消失）
+    for mid, old in prev_by_id.items():
+        if old.get("is_free") and mid not in cur_ids:
+            summary = (
+                f"{old['name']} 的免费档已从 OpenRouter 下线（模型条目消失）。"
+                "依赖免费额度的注意切换。"
+            )
+            events.append(
+                _row("free-off", f"免费下线：{old['name']}（{old['vendor']}）免费档消失", summary, f"{old['page']}#free-off-{now:%Y%m%d}")
+            )
+
+    return events[:MAX_EVENTS_PER_RUN]
+
+
+# ---------------- 一轮雷达（fetch_all 调用） ----------------
+
+
+def run() -> dict:
+    """拉取 OpenRouter → diff 快照 → 事件入库 → 快照落盘。返回源健康摘要。"""
+    now = _now()
+    try:
+        current = fetch_models()
+    except Exception as e:  # noqa: BLE001 - 雷达失败不影响整轮抓取
+        logger.warning("[模型雷达] 拉取失败: %s", e)
+        return {"ok": False, "fetched": 0, "error": str(e), "at": now.isoformat()}
+
+    prev = {r["model_id"]: r for r in db.get_model_snapshot()}
+    events = diff_events(current, prev, now)
+    if events:
+        rows = []
+        for pos, ev in enumerate(events):
+            rows.append(
+                {
+                    "url": ev["url"],
+                    "title": ev["title"],
+                    "source_name": SOURCE_NAME,
+                    "published_at": now,
+                    "fetched_at": now,
+                    "score": static_score(SCORE_CLASS, pos),
+                    "summary": ev["summary"],
+                }
+            )
+        added, _ = db.insert_items(rows)
+        logger.info("[模型雷达] %d 个事件入库（新增 %d）", len(events), added)
+
+    # 合并首见时间后落盘快照
+    for m in current:
+        old = prev.get(m["id"])
+        m["first_seen"] = old["first_seen"] if old else now.isoformat()
+        m["created_at"] = m["created_at"].isoformat() if m["created_at"] else None
+    db.save_model_snapshot(current, now)
+
+    detail = f"{len(events)} 个新事件" if events else "观测中，无新事件"
+    return {"ok": True, "fetched": len(current), "detail": detail, "at": now.isoformat()}

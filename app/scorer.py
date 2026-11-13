@@ -29,6 +29,9 @@ SCORE_RULES: dict[str, tuple[float, float, float]] = {
     "lab": (68, 2, 50),
     "paper": (55, 2, 45),
     "search": (64, 3, 48),
+    # v0.4.9 模型雷达：数据自动生成的事件（新模型上线/价格变动/免费档变化），
+    # 高信号且低频（多数轮次 0 条），与 HF 榜单同级
+    "radar": (72, 2, 55),
 }
 
 AIHOT_DEFAULT_SCORE = 50.0

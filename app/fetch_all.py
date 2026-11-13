@@ -70,6 +70,17 @@ def run_once() -> dict:
             logger.warning("[%s] 自定义源抓取失败: %s", cs["name"], e)
 
     added, skipped = db.insert_items(rows)
+
+    # v0.4.9：模型雷达（OpenRouter 数据产品：新模型/价格变动/免费档事件）
+    # 在常规入库之后单独跑——它自己读快照、diff、入库、落盘新快照
+    try:
+        from . import radar
+
+        summary[radar.SOURCE_NAME] = radar.run()
+    except Exception as e:  # noqa: BLE001 - 雷达失败不影响整轮结果
+        summary["模型雷达"] = {"ok": False, "fetched": 0, "error": str(e), "at": now.isoformat()}
+        logger.warning("[模型雷达] 失败: %s", e)
+
     deleted = db.cleanup()
     stale_cached = db.clear_stale_summaries()  # P3：孤儿摘要缓存随时间回收
     db.set_meta("last_fetch_run", now.isoformat())  # v0.3：健康检查用

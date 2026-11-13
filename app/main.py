@@ -6,7 +6,7 @@ import os
 import re
 import threading
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
@@ -179,6 +179,49 @@ def api_github(page: int = 1):
 def bookmarks_page(request: Request):
     items = db.get_bookmarks()
     return templates.TemplateResponse(request, "bookmarks.html", {"items": items})
+
+
+# ---------------- v0.4.9：模型雷达（OpenRouter 数据产品） ----------------
+
+RADAR_SOURCE = "模型雷达"
+
+
+@app.get("/models")
+def models_page(request: Request):
+    """模型雷达：免费模型榜（自动化 Token 羊毛）+ 近期新上线 + 雷达事件流。"""
+    now = datetime.now(timezone.utc)
+    snap = db.get_model_snapshot()
+    free_models = sorted(
+        (m for m in snap if m["is_free"]),
+        key=lambda m: (m["aa_index"] or 0),
+        reverse=True,
+    )
+    fresh: list[dict] = []
+    for m in snap:
+        dt = db._parse(m["created_at"]) if m["created_at"] else None
+        if dt and (now - dt).days <= 7:
+            m = dict(m, created_dt=dt)
+            fresh.append(m)
+    fresh.sort(key=lambda m: m["created_dt"], reverse=True)
+    with db._connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM news_items WHERE source_name = ?"
+            " ORDER BY fetched_at DESC LIMIT 30",
+            (RADAR_SOURCE,),
+        ).fetchall()
+    events = [db._row_to_dict(r) for r in rows]
+    events = db._filter_blocked(events)
+    return templates.TemplateResponse(
+        request,
+        "models.html",
+        {
+            "snap_count": len(snap),
+            "free_models": free_models,
+            "fresh": fresh[:20],
+            "events": events,
+            "price_events": sum(1 for e in events if "价" in e["title"] and ("→" in e["title"])),
+        },
+    )
 
 
 @app.post("/api/bookmark")
