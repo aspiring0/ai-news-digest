@@ -1,21 +1,19 @@
-<header class="site">
-  <div class="header-inner">
-    <a class="brand" href="/hot"><span class="brand-dot"></span>AI<span class="slash">·</span>资讯聚合</a>
-    <nav class="tabs">
-      <a href="/hot" class="{{ 'active' if active == 'hot' else '' }}">今日热榜</a>
-      <a href="/timeline" class="{{ 'active' if active == 'timeline' else '' }}">时间线</a>
-      <a href="/github" class="{{ 'active' if active == 'github' else '' }}">GitHub</a>
-      <a href="/models" class="{{ 'active' if active == 'models' else '' }}">模型雷达</a>
-      <a href="/daily" class="{{ 'active' if active == 'daily' else '' }}">日报</a>
-      <a href="/topics" class="{{ 'active' if active == 'topics' else '' }}">分类</a>
-      <a href="/bookmarks" class="{{ 'active' if active == 'bookmarks' else '' }}">收藏</a>
-    </nav>
-    <span class="header-actions">
-      <form action="/search" method="get" style="display:flex">
-        <input type="text" name="q" placeholder="🔍 搜索资讯" class="nav-search" aria-label="搜索">
-      </form>
-      <button class="icon-btn" data-open-settings title="模型平台设置">⚙ 设置</button>
-      <button class="icon-btn" id="theme-toggle" title="切换深色 / 浅色" aria-label="切换深色 / 浅色">🌙</button>
-    </span>
+<div class="side-mask" aria-hidden="true"></div>
+<aside class="sidebar" aria-label="站点导航">
+  <a class="s-brand" href="/hot"><span class="s-dot"></span>AI 资讯</a>
+  <div class="s-label">阅读</div>
+  <a class="s-item {{ 'active' if active == 'hot' else '' }}" href="/hot">今日热榜</a>
+  <a class="s-item {{ 'active' if active == 'timeline' else '' }}" href="/timeline">时间线</a>
+  <a class="s-item {{ 'active' if active == 'daily' else '' }}" href="/daily">日报</a>
+  <a class="s-item {{ 'active' if active == 'topics' else '' }}" href="/topics">分类</a>
+  <div class="s-label">数据</div>
+  <a class="s-item {{ 'active' if active == 'models' else '' }}" href="/models">模型雷达</a>
+  <a class="s-item {{ 'active' if active == 'github' else '' }}" href="/github">GitHub 生态</a>
+  <div class="s-label">我</div>
+  <a class="s-item {{ 'active' if active == 'bookmarks' else '' }}" href="/bookmarks">收藏</a>
+  <a class="s-item {{ 'active' if active == 'search' else '' }}" href="/search?q=">搜索</a>
+  <div class="s-foot">
+    <span class="u-update"><span class="pulse"></span><span id="u-updated">读取更新时间…</span></span>
+    <span>32 个信息源 · 模型雷达 · 每 4 小时更新</span>
   </div>
-</header>
+</aside>

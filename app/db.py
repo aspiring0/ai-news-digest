@@ -694,11 +694,16 @@ def get_chat_messages(session_id: str, limit: int = 50) -> list[dict]:
 
 
 def list_chat_sessions(limit: int = 20) -> list[dict]:
-    """列出最近活跃的会话（最后一条消息时间倒序）。"""
+    """列出最近活跃的会话（最后一条消息时间倒序）。
+
+    排序用 MAX(id)（自增主键，单调）：created_at 在快速连续插入时可能
+    相同（Windows 时钟粒度），仅按时间戳排序会因平局而不稳定——
+    v0.5.0 修复：会话列表偶发乱序的根因。
+    """
     with _connect() as conn:
         rows = conn.execute(
             "SELECT session_id, COUNT(*) as msg_count, MAX(created_at) as last_at"
-            " FROM chat_messages GROUP BY session_id ORDER BY last_at DESC LIMIT ?",
+            " FROM chat_messages GROUP BY session_id ORDER BY MAX(id) DESC LIMIT ?",
             (limit,),
         ).fetchall()
     return [dict(r) for r in rows]

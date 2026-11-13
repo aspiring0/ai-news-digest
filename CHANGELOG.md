@@ -1,5 +1,41 @@
 # 更新日志
 
+## v0.5.0（2026-11-13）
+
+UI 重设计：侧栏架构（NewsNow/Folo 式）+ Linear 视觉语言
+
+- **为什么**：v0.4.8 的 UI 是按"ai-hot 大概的样子"做的——彩色分类 pill、
+  emoji 图标、蓝橙多色并存，没有统一视觉语言。本轮先做了设计调研再动手：
+  - [NewsNow](https://github.com/ourongxing/newsnow)（最火开源热榜聚合）：
+    以源为中心的信息架构、列表密度优先、"clean and elegant"的克制
+  - [Folo/RSSNext Follow](https://github.com/RSSNext/Follow)（App Store
+    新闻榜首）：侧栏导航、键盘优先、按内容排版
+  - [Linear 设计配方](https://github.com/ConardLi/garden-skills/blob/main/skills/web-design-engineer/references/style-recipes/linear.md)：
+    暖黑底/发丝线/单一强调色/紧字距/6-12-16 圆角/150ms ease-out/无 emoji
+- **做了什么（架构）**：
+  - 桌面左侧固定侧栏（阅读/数据/我三组视图导航 + 底部更新状态），
+    移动端收为汉堡抽屉（含遮罩、Esc 关闭、点选即关）
+  - 顶栏改为吸顶毛玻璃细条：搜索 + 模型状态 + 源健康 + 刷新 + 设置 + 主题
+  - 热榜主区保留"当前热点 TOP10"窄栏；其余页面单栏不变
+- **做了什么（视觉，逐条按 Linear 配方落地）**：
+  - 色板：暖黑 `#08090A` 底 + 三层面板（#16171C/#1E1F25/#26272E）+
+    发丝线边框 rgba(255,255,255,.06)；浅色对应 #FAFAFA/#FFF
+  - 唯一强调色 Linear 紫 `#5E6AD2`（占画面 <5%，只用于激活态/未读点/焦点）；
+    排名前三保留功能性暖色（信息而非装饰）
+  - 标题字距 -0.02em；数字全部等宽（tabular-nums/mono）；正文 14.5px/1.55
+  - 圆角只有 6/12/16；阴影近无；动效统一 150ms ease-out，去 translateY 浮起
+  - **去 emoji 化**：分类 badge/热度/整理中/讨论/收藏/页面标题全部改中性
+    文字或字符（数据文本里的 emoji 不动）
+  - 今日焦点 hero 去渐变，改发丝线卡片；chips 中性化，激活才出现紫色
+  - 弹窗/聊天抽屉/设置页通过 CSS 变量别名自动继承新 token
+- **兼容**：全部 JS 钩子与交互（chips/未读/屏蔽/GitHub 一键/摘要/Agent/
+  健康面板/主题切换）不变；模板契约测试全绿。
+- **顺手修复**：会话列表偶发乱序——`list_chat_sessions` 原按 created_at
+  排序，Windows 时钟粒度下快速连续插入会产生相同时间戳导致平局不稳定
+  （测试偶发红的原因）；改按 MAX(id)（自增主键）排序，确定性。
+- **测试**：全量 289 passed（连跑三次验证稳定）；11 条路由 200；
+  侧栏/顶栏/token/去 emoji/锚点文案逐项验证。
+
 ## v0.4.9（2026-11-13）
 
 功能：模型雷达（数据产品）+ r/LocalLLaMA 社区流——内容差异化
