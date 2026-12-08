@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}模型雷达 · AI 资讯聚合{% endblock %}
+{% block title %}模型榜 · AI 资讯聚合{% endblock %}
 {% block nav_active %}models{% endblock %}
 {% block content %}
 <style>
@@ -19,7 +19,19 @@
   .num{ font-variant-numeric:tabular-nums; white-space:nowrap; }
   .tag-free{ font-size:11px; font-weight:600; color:var(--text-2); background:var(--surface-2); border-radius:var(--r-s); padding:1px 7px; margin-left:6px; }
   .tag-ow{ font-size:11px; font-weight:600; color:var(--text-2); background:var(--surface-2); border-radius:var(--r-s); padding:1px 7px; margin-left:6px; }
+  .tag-cn{ font-size:11px; font-weight:600; color:var(--text-2); background:var(--surface-2); border-radius:var(--r-s); padding:1px 7px; margin-left:6px; }
   .tbl-wrap{ overflow-x:auto; }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin:2px 0 12px; }
+  .chip{ font-size:12.5px; font-weight:600; padding:5px 12px; border-radius:999px; border:1px solid var(--border);
+         background:var(--card); color:var(--muted); }
+  .chip:hover{ color:var(--text); border-color:var(--blue-dark); }
+  .chip.on{ background:var(--blue-dark); border-color:var(--blue-dark); color:#fff; }
+  #lb th[data-sort]{ cursor:pointer; user-select:none; }
+  #lb th[data-sort]:hover{ color:var(--text); }
+  #lb th[data-sort][aria-sort="ascending"]::after{ content:" ▲"; font-size:10px; }
+  #lb th[data-sort][aria-sort="descending"]::after{ content:" ▼"; font-size:10px; }
+  .uneval{ margin-top:18px; }
+  .uneval summary{ cursor:pointer; font-weight:700; font-size:15px; margin-bottom:10px; }
   .radar-ev{ background:var(--card); border:1px solid var(--border); border-radius:var(--radius);
              box-shadow:var(--shadow); padding:10px 16px; margin-bottom:8px; }
   .radar-ev a{ font-weight:700; color:var(--text); }
@@ -27,57 +39,90 @@
   .radar-ev .meta{ display:block; margin-top:2px; }
   .src-note{ font-size:11.5px; color:var(--muted); margin:4px 0 18px; }
 </style>
-<h1>模型雷达</h1>
-<p class="hint">数据产品：OpenRouter 公开接口的全量模型快照，每轮抓取自动 diff——新模型上线 / 价格变动 / 免费档变化自动生成事件（进热榜），无需人工维护。</p>
+{%- macro price(v) -%}
+{%- if v is none -%}—{%- elif v == 0 -%}免费{%- else -%}${{ '%.2f'|format(v) }}{%- endif -%}
+{%- endmacro -%}
+<h1>模型榜</h1>
+<p class="hint">数据产品：OpenRouter 公开接口的全量模型快照，按 Artificial Analysis 智能指数排行；每轮抓取自动 diff——新模型上线 / 价格变动 / 免费档变化生成事件（进热榜），无需人工维护。</p>
 
 <div class="stat-cards">
-  <div class="stat-card"><div class="n">{{ snap_count }}</div><div class="l">在观测模型</div></div>
-  <div class="stat-card"><div class="n">{{ free_models|length }}</div><div class="l">免费可用（自动 Token 羊毛）</div></div>
-  <div class="stat-card"><div class="n">{{ fresh|length }}</div><div class="l">近 7 天新上线</div></div>
-  <div class="stat-card"><div class="n">{{ price_events }}</div><div class="l">近期价格变动</div></div>
+  <div class="stat-card"><div class="n">{{ snap_count }}</div><div class="l">在观测</div></div>
+  <div class="stat-card"><div class="n">{{ ev_count }}</div><div class="l">带 AA 评测</div></div>
+  <div class="stat-card"><div class="n">{{ free_count }}</div><div class="l">免费可用（自动 Token 羊毛）</div></div>
+  <div class="stat-card"><div class="n">{{ fresh_count }}</div><div class="l">近 7 天新上线</div></div>
 </div>
 
-<h2 class="cat">免费模型榜（Token 羊毛 · 自动更新）</h2>
-<p class="src-note">OpenRouter 上的免费档（:free 变体或 $0 定价），按 AA 智能指数排序。免费档限速、供给不稳，白嫖趁早。</p>
-{% if free_models %}
+<div class="chips">
+  <a class="chip{{ ' on' if f == 'all' else '' }}" href="/models?f=all">全部</a>
+  <a class="chip{{ ' on' if f == 'cn' else '' }}" href="/models?f=cn">国产厂商</a>
+  <a class="chip{{ ' on' if f == 'ow' else '' }}" href="/models?f=ow">开源权重</a>
+  <a class="chip{{ ' on' if f == 'free' else '' }}" href="/models?f=free">免费档</a>
+</div>
+
+{% if ranked %}
 <div class="tbl-wrap">
-<table class="model-table">
-  <tr><th>模型</th><th>上下文</th><th>AA 指数</th><th>开源权重</th><th></th></tr>
-  {% for m in free_models %}
-  <tr>
-    <td><a href="{{ m.page }}" target="_blank" rel="noopener">{{ m.name }}</a><span class="meta"> · {{ m.vendor }}</span></td>
-    <td class="num">{{ m.ctx_k or '?' }}K</td>
-    <td class="num">{{ m.aa_index if m.aa_index is not none else '—' }}</td>
-    <td>{{ '✓' if m.open_weights else '—' }}</td>
-    <td class="num"><a href="{{ m.page }}" target="_blank" rel="noopener">打开 ↗</a></td>
-  </tr>
-  {% endfor %}
+<table class="model-table" id="lb">
+  <thead>
+    <tr>
+      <th>#</th>
+      <th>模型</th>
+      <th data-sort="aa" aria-sort="none">AA 指数</th>
+      <th data-sort="ctx" aria-sort="none">上下文</th>
+      <th data-sort="price_in" aria-sort="none">输入价</th>
+      <th>输出价</th>
+      <th data-sort="created" aria-sort="none">上线</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for m in ranked %}
+    <tr data-id="{{ m.id }}"
+        data-aa="{{ m.aa_index if m.aa_index is not none else '' }}"
+        data-ctx="{{ m.ctx_k or '' }}"
+        data-price-in="{{ m.in_per_m if m.in_per_m is not none else '' }}"
+        data-created="{{ m.created_dt.strftime('%Y-%m-%d') if m.created_dt else '' }}">
+      <td class="num">{{ loop.index }}</td>
+      <td><a href="{{ m.page }}" target="_blank" rel="noopener">{{ m.name }}</a>{% if m.is_free %}<span class="tag-free">免费</span>{% endif %}{% if m.open_weights %}<span class="tag-ow">开源</span>{% endif %}{% if m.is_cn %}<span class="tag-cn">国产</span>{% endif %}<span class="meta"> · {{ m.vendor }}</span></td>
+      <td class="num">{{ m.aa_index }}</td>
+      <td class="num">{{ m.ctx_k or '?' }}K</td>
+      <td class="num">{{ price(m.in_per_m) }}</td>
+      <td class="num">{{ price(m.out_per_m) }}</td>
+      <td class="num">{{ m.created_dt.strftime('%m-%d') if m.created_dt else '—' }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
 </table>
 </div>
 {% else %}
-<div class="empty">快照还没生成——等首轮抓取跑完（或点顶栏「↻ 刷新」）再来。</div>
+<div class="empty">
+  {% if snap_count %}当前筛选条件下没有带 AA 评测的模型，点「全部」看看。{% else %}快照还没生成——等首轮抓取跑完（或点顶栏「↻ 刷新」）再来。{% endif %}
+</div>
 {% endif %}
 
-<h2 class="cat">近 7 天新上线</h2>
-{% if fresh %}
-<div class="tbl-wrap">
-<table class="model-table">
-  <tr><th>模型</th><th>上线</th><th>输入/输出价</th><th>上下文</th><th>AA</th><th></th></tr>
-  {% for m in fresh %}
-  <tr>
-    <td><a href="{{ m.page }}" target="_blank" rel="noopener">{{ m.name }}</a>{% if m.is_free %}<span class="tag-free">免费</span>{% endif %}{% if m.open_weights %}<span class="tag-ow">开源</span>{% endif %}<span class="meta"> · {{ m.vendor }}</span></td>
-    <td class="num">{{ m.created_dt.strftime('%m-%d') }}</td>
-    <td class="num">{{ '$%s / $%s'|format(m.in_per_m, m.out_per_m) if m.in_per_m is not none else '—' }}</td>
-    <td class="num">{{ m.ctx_k or '?' }}K</td>
-    <td class="num">{{ m.aa_index if m.aa_index is not none else '—' }}</td>
-    <td class="num"><a href="{{ m.page }}" target="_blank" rel="noopener">打开 ↗</a></td>
-  </tr>
-  {% endfor %}
-</table>
-</div>
-{% else %}
-<div class="empty">近 7 天没有新模型上线（以 OpenRouter created 时间戳为准）。</div>
-{% endif %}
+<details class="uneval">
+  <summary>未评测（{{ unevaluated|length }}）</summary>
+  {% if unevaluated %}
+  <div class="tbl-wrap">
+  <table class="model-table">
+    <thead>
+      <tr><th>模型</th><th>上下文</th><th>输入价</th><th>输出价</th><th>上线</th></tr>
+    </thead>
+    <tbody>
+      {% for m in unevaluated %}
+      <tr>
+        <td><a href="{{ m.page }}" target="_blank" rel="noopener">{{ m.name }}</a>{% if m.is_free %}<span class="tag-free">免费</span>{% endif %}{% if m.open_weights %}<span class="tag-ow">开源</span>{% endif %}{% if m.is_cn %}<span class="tag-cn">国产</span>{% endif %}<span class="meta"> · {{ m.vendor }}</span></td>
+        <td class="num">{{ m.ctx_k or '?' }}K</td>
+        <td class="num">{{ price(m.in_per_m) }}</td>
+        <td class="num">{{ price(m.out_per_m) }}</td>
+        <td class="num">{{ m.created_dt.strftime('%m-%d') if m.created_dt else '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty">所有观测中的模型都有 AA 评测。</div>
+  {% endif %}
+</details>
 
 <h2 class="cat">雷达事件流（近 30 条）</h2>
 <p class="src-note">事件同时写入热榜/时间线（来源「模型雷达」），14 天后随保留期清理。</p>
@@ -91,4 +136,32 @@
 {% else %}
 <div class="empty">还没有事件——新模型上线、价格变动、免费档变化出现时会自动出现在这里。</div>
 {% endif %}
+
+<script>
+(function () {
+  var lb = document.getElementById("lb");
+  if (!lb || !lb.tHead || !lb.tBodies[0]) return;
+  var tbody = lb.tBodies[0], NUMERIC = { aa: 1, price_in: 1, ctx: 1 };
+  lb.tHead.addEventListener("click", function (ev) {
+    var th = ev.target.closest("th[data-sort]");
+    if (!th) return;
+    var key = th.dataset.sort, asc = th.getAttribute("aria-sort") !== "ascending";
+    Array.prototype.forEach.call(lb.querySelectorAll("th[data-sort]"), function (h) {
+      h.setAttribute("aria-sort", "none");
+    });
+    th.setAttribute("aria-sort", asc ? "ascending" : "descending");
+    var rows = Array.prototype.slice.call(tbody.rows);
+    rows.sort(function (a, b) {
+      var x = a.dataset[key] || "", y = b.dataset[key] || "";
+      if (NUMERIC[key]) {
+        var nx = parseFloat(x), ny = parseFloat(y);
+        if (isNaN(nx) || isNaN(ny)) return (isNaN(nx) ? 1 : 0) - (isNaN(ny) ? 1 : 0) || 0; // 空值永远最后
+        return asc ? nx - ny : ny - nx;
+      }
+      return asc ? x.localeCompare(y) : y.localeCompare(x);
+    });
+    rows.forEach(function (r) { tbody.appendChild(r); });
+  });
+})();
+</script>
 {% endblock %}

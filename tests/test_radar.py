@@ -240,6 +240,6 @@ def test_models_page_renders(client):
     r = client.get("/models")
     assert r.status_code == 200
     body = r.text
-    assert "模型雷达" in body and "免费模型榜" in body
+    assert "模型榜" in body and "未评测" in body
     assert "Free M" in body
     assert "模型降价" in body

@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import agent as agent_mod, classifier, db, heat, profile as profile_mod, providers, scheduler, summarizer, updatecheck
+from . import agent as agent_mod, classifier, db, heat, profile as profile_mod, providers, radar, scheduler, summarizer, updatecheck
 from .fetch_all import run_once
 from .logutil import setup_logging
 
@@ -226,21 +226,30 @@ RADAR_SOURCE = "模型雷达"
 
 @app.get("/models")
 def models_page(request: Request):
-    """模型雷达：免费模型榜（自动化 Token 羊毛）+ 近期新上线 + 雷达事件流。"""
+    """模型榜：AA 智能指数排行 + 筛选 chips + 未评测折叠 + 雷达事件流。"""
+    f = request.query_params.get("f")
+    f = f if f in ("cn", "ow", "free") else "all"
+    snap_raw = db.get_model_snapshot()
+    # 快照行主键是 model_id，而 radar.leaderboard 的入参契约取 id——必须先重映射，
+    # 否则 leaderboard 里 m["id"] 直接 KeyError。
+    snap = [{**r, "id": r["model_id"]} for r in snap_raw]
+    lb = radar.leaderboard(snap)
+    ranked = lb["ranked"]
+    if f == "cn":
+        ranked = [m for m in ranked if m["is_cn"]]
+    elif f == "ow":
+        ranked = [m for m in ranked if m["open_weights"]]
+    elif f == "free":
+        ranked = [m for m in ranked if m["is_free"]]
+
     now = datetime.now(timezone.utc)
-    snap = db.get_model_snapshot()
-    free_models = sorted(
-        (m for m in snap if m["is_free"]),
-        key=lambda m: (m["aa_index"] or 0),
-        reverse=True,
-    )
-    fresh: list[dict] = []
+    free_count = sum(1 for m in snap if m["is_free"])
+    fresh_count = 0
     for m in snap:
-        dt = db._parse(m["created_at"]) if m["created_at"] else None
+        dt = db._parse(m["created_at"])
         if dt and (now - dt).days <= 7:
-            m = dict(m, created_dt=dt)
-            fresh.append(m)
-    fresh.sort(key=lambda m: m["created_dt"], reverse=True)
+            fresh_count += 1
+
     with db._connect() as conn:
         rows = conn.execute(
             "SELECT * FROM news_items WHERE source_name = ?"
@@ -254,10 +263,13 @@ def models_page(request: Request):
         "models.html",
         {
             "snap_count": len(snap),
-            "free_models": free_models,
-            "fresh": fresh[:20],
+            "ev_count": len(lb["ranked"]),
+            "free_count": free_count,
+            "fresh_count": fresh_count,
+            "ranked": ranked,
+            "unevaluated": lb["unevaluated"],
+            "f": f,
             "events": events,
-            "price_events": sum(1 for e in events if "价" in e["title"] and ("→" in e["title"])),
         },
     )
 
