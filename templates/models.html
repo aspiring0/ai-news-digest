@@ -81,7 +81,7 @@
         data-price_in="{{ m.in_per_m if m.in_per_m is not none else '' }}"
         data-created="{{ m.created_dt.strftime('%Y-%m-%d') if m.created_dt else '' }}">
       <td class="num">{{ m.rank }}</td>
-      <td><a href="{{ m.page }}" target="_blank" rel="noopener">{{ m.name }}</a>{% if m.is_free %}<span class="tag-free">免费</span>{% endif %}{% if m.open_weights %}<span class="tag-ow">开源</span>{% endif %}{% if m.is_cn %}<span class="tag-cn">国产</span>{% endif %}<span class="meta"> · {{ m.vendor }}</span></td>
+      <td><a href="{{ m.page }}" target="_blank" rel="noopener">{{ m.name }}</a>{% if m.any_free %}<span class="tag-free">免费</span>{% endif %}{% if m.open_weights %}<span class="tag-ow">开源</span>{% endif %}{% if m.is_cn %}<span class="tag-cn">国产</span>{% endif %}<span class="meta"> · {{ m.vendor }}</span></td>
       <td class="num">{{ m.aa_index }}</td>
       <td class="num">{{ m.ctx_k or '?' }}K</td>
       <td class="num">{{ price(m.in_per_m) }}</td>
@@ -111,7 +111,7 @@
     <tbody>
       {% for m in unevaluated %}
       <tr>
-        <td><a href="{{ m.page }}" target="_blank" rel="noopener">{{ m.name }}</a>{% if m.is_free %}<span class="tag-free">免费</span>{% endif %}{% if m.open_weights %}<span class="tag-ow">开源</span>{% endif %}{% if m.is_cn %}<span class="tag-cn">国产</span>{% endif %}<span class="meta"> · {{ m.vendor }}</span></td>
+        <td><a href="{{ m.page }}" target="_blank" rel="noopener">{{ m.name }}</a>{% if m.any_free %}<span class="tag-free">免费</span>{% endif %}{% if m.open_weights %}<span class="tag-ow">开源</span>{% endif %}{% if m.is_cn %}<span class="tag-cn">国产</span>{% endif %}<span class="meta"> · {{ m.vendor }}</span></td>
         <td class="num">{{ m.ctx_k or '?' }}K</td>
         <td class="num">{{ price(m.in_per_m) }}</td>
         <td class="num">{{ price(m.out_per_m) }}</td>

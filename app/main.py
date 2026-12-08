@@ -273,10 +273,12 @@ def models_page(request: Request):
     elif f == "ow":
         ranked = [m for m in ranked if m["open_weights"]]
     elif f == "free":
-        ranked = [m for m in ranked if m["is_free"]]
+        # any_free：去重后 :free 变体可能被付费基名顶掉，用 base 级标记筛（v0.6.1）
+        ranked = [m for m in ranked if m["any_free"]]
 
     now = datetime.now(timezone.utc)
-    free_count = sum(1 for m in snap if m["is_free"])
+    # 「免费可用」与「免费档」chip 同口径：都按去重后的 base 计数（v0.6.1）
+    free_count = sum(1 for m in lb["ranked"] + lb["unevaluated"] if m["any_free"])
     fresh_count = 0
     for m in snap:
         dt = db._parse(m["created_at"])

@@ -293,10 +293,15 @@ def leaderboard(models: list[dict]) -> dict:
     db.get_model_snapshot() 的行用 model_id 作主键，调用前需重映射为 id。
     """
     by_base: dict[str, dict] = {}
+    # 去重时顺带记录「该 base_id 是否存在任一免费变体」——否则 :free 被付费
+    # 基名顶掉后，/models?f=free 和「免费可用 N」统计就找不到它（v0.6.1 修复）
+    free_bases: set[str] = set()
     for m in models or []:
         base_id, variant = _split_variant(m["id"])
         if variant == ":batch":
             continue
+        if m.get("is_free"):
+            free_bases.add(base_id)
         vendor = m.get("vendor") or ""
         item = {
             **m,
@@ -310,6 +315,8 @@ def leaderboard(models: list[dict]) -> dict:
             by_base[base_id] = item
 
     items = list(by_base.values())
+    for m in items:
+        m["any_free"] = m["base_id"] in free_bases
     ranked = [m for m in items if m["aa_index"] is not None]
     unevaluated = [m for m in items if m["aa_index"] is None]
     ranked.sort(key=lambda m: (-m["aa_index"], m["name"]))

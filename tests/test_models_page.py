@@ -68,3 +68,11 @@ def test_aa_header_defaults_to_descending(client, monkeypatch):
     _snap(monkeypatch, [_m("openai/o", 65), _m("qwen/q", 60)])
     html = client.get("/models").text
     assert 'data-sort="aa" aria-sort="descending"' in html
+
+def test_free_filter_and_count_use_any_free(client, monkeypatch):
+    """v0.6.1：「免费可用 N」与「免费档」chip 同口径——付费基名 + :free 变体的模型两者都算。"""
+    _snap(monkeypatch, [_m("a/x", 60), _m("a/x:free", 55, free=1), _m("b/y", 50, free=1), _m("c/paid", 40)])
+    html = client.get("/models?f=free").text
+    assert "a/x" in html and "b/y" in html and "c/paid" not in html
+    full = client.get("/models").text
+    assert "免费可用" in full and ">2<" in full or "2</div>" in full   # 去重后 2 个免费 base

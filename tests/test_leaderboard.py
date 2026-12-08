@@ -4,10 +4,10 @@ from datetime import datetime, timezone
 from app.radar import leaderboard, CN_VENDORS
 
 
-def _m(i, aa=None, created="2026-12-01T00:00:00+00:00", ow=False):
+def _m(i, aa=None, created="2026-12-01T00:00:00+00:00", ow=False, free=0):
     return {"id": i, "name": i.split("/")[-1], "vendor": i.split("/")[0], "page": f"https://openrouter.ai/{i}",
-            "in_per_m": 1.0, "out_per_m": 2.0, "ctx_k": 128, "is_free": 0, "open_weights": ow,
-            "aa_index": aa, "created_at": created, "first_seen": None}
+            "in_per_m": 0.0 if free else 1.0, "out_per_m": 0.0 if free else 2.0, "ctx_k": 128, "is_free": free,
+            "open_weights": ow, "aa_index": aa, "created_at": created, "first_seen": None}
 
 
 def test_cn_vendors_exact():
@@ -54,3 +54,10 @@ def test_is_cn_rules():
 def test_unknown_suffix_is_not_treated_as_variant():
     out = leaderboard([_m("weird/model:something", 60)])
     assert out["ranked"][0]["variant"] == "" and out["ranked"][0]["base_id"] == "weird/model:something"
+
+def test_any_free_survives_dedup():
+    """v0.6.1：付费基名顶掉 :free 变体后，保留项仍带 any_free=True，
+    否则 /models?f=free 和「免费可用」统计都找不到它。"""
+    out = leaderboard([_m("a/x", 60), _m("a/x:free", 55, free=1), _m("b/y", 50)])
+    by = {m["id"]: m["any_free"] for m in out["ranked"]}
+    assert by == {"a/x": True, "b/y": False}
