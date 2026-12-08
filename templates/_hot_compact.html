@@ -6,11 +6,13 @@
 {% set ts = it.published_at or it.fetched_at or it.bookmarked_at %}
 {% set b = badge(it, now) %}
 {% set bcls = {'爆': 'hot', '新': 'new', '发酵中': 'brewing'}[b] if b else '' %}
+{# Row 版式：标题 · 来源 · 描述一行（描述截 60 字，其余交给 CSS ellipsis） #}
+{% set row_desc = (it.description_cn or it.description or '')|trim %}
 
 {% macro rc_meta(it, b, bcls) -%}
 <span class="rc-meta">
   {%- if it.hot_score is defined -%}
-  <span class="score heat-{{ it.heat_tier|default('cool') }}" title="衰减热度分（多源加成后）">{{ "%.1f"|format(it.hot_score) }}</span>
+  <span class="score heat-{{ it.heat_tier|default('cool') }}" title="热度 {{ '%.1f'|format(it.hot_score) }} · 按页内分位分档">{{ "%.1f"|format(it.hot_score) }}</span>
   {%- endif -%}
   {%- if b -%}
   <span class="badge-{{ bcls }}">{{ b }}</span>
@@ -26,7 +28,12 @@
      {%- if ts %} data-ts="{{ ts.isoformat() }}"{% endif %}
      {%- if it.hot_score is defined %} data-hot="{{ '%.2f'|format(it.hot_score) }}"{% endif %}>
   <div class="row-main">
+    {% if rank is defined %}<span class="rank {{ 'r%d'|format(rank) if rank <= 3 else 'dim' }}" title="第 {{ rank }} 名">{{ rank }}</span>{% endif %}
     <a class="title" href="{{ it.url if it.url.startswith('http') else '#' }}" target="_blank" rel="noopener">{{ it.title_cn or it.title }}</a>
+    {% if kind == 'row' %}
+    <span class="rc-src">{{ it.source_name }}</span>
+    {% if row_desc %}<span class="rc-desc" title="{{ row_desc }}">{{ row_desc[:60] }}{% if row_desc|length > 60 %}…{% endif %}</span>{% endif %}
+    {% endif %}
     {% if kind == 'row' %}{{ rc_meta(it, b, bcls) }}{% endif %}
   </div>
   {% if kind == 'runner' %}

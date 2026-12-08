@@ -104,6 +104,38 @@ def test_compact_rows_keep_dom_contract(client, monkeypatch):
     assert re.findall(r'data-url="https://e.com/(\d+)"', html)[:10] == [str(i) for i in range(10)]
 
 
+def test_compact_cards_have_rank_and_source(client, monkeypatch):
+    """Runner（2–3 名）与 Row（4–10 名）必须带名次；Row 还带「来源 + 描述一行」。
+
+    spec §5.2 版式：Runner `NO.02/NO.03`、Row `NO.04 标题 · 来源 · 描述一行`。
+    名次由 hot.html 的循环位置算：runner #1 = 第 2 名，row #1 = 第 4 名。
+    """
+    now = datetime.now(timezone.utc)
+    items = [{"url": f"https://e.com/{i}", "title": f"T{i}", "source_name": f"S{i}",
+              "description_cn": f"第{i}条的中文描述，用来验证行内描述列。" * 3,
+              "published_at": now, "fetched_at": now, "score": 70, "hot_score": 90 - i,
+              "_story": {"count": 3, "sources": ["A", "B"], "members": []}} for i in range(12)]
+    monkeypatch.setattr("app.main.db.get_hot_stories", lambda *a, **k: (items, 12))
+    html = client.get("/hot").text
+
+    # 名次：runner 2/3 名用 r2/r3（前三名配色），row 4–10 名用 dim
+    compact = html.split('<div class="runners">', 1)[1].split('<div class="pager">', 1)[0]
+    assert 'class="rank r2" title="第 2 名">2</span>' in compact
+    assert 'class="rank r3" title="第 3 名">3</span>' in compact
+    # 7 张 Row（4–10 名）+ items[10:] 的 2 张普通卡（11/12 名也是 dim）
+    assert compact.count('class="rank dim"') == 9
+    for n in range(4, 11):
+        assert f'class="rank dim" title="第 {n} 名">{n}</span>' in compact
+
+    # Row 卡片：来源名 + 描述一行（描述带 ellipsis 的 title 原文）
+    row = compact.split('data-title="T3"', 1)[1].split('<div class="item', 1)[0]
+    assert 'class="rc-src">S3<' in row
+    assert 'class="rc-desc"' in row and "第3条的中文描述" in row
+    # Runner 仍保留 2 行描述，但不带 rc-src（紧凑双列放不下）
+    runner = compact.split('data-title="T1"', 1)[1].split('<div class="item', 1)[0]
+    assert 'class="rc-desc"' in runner and 'rc-src' not in runner
+
+
 def test_lead_row_why_visible(client, monkeypatch):
     """Lead 是 `<section class="lead">` 而不是 `.item`，不在「未读才展开 row-why」的
     JS 循环里（`_base.html` 只遍历 `.item[data-url]`）。所以 `.row-why` 的全局

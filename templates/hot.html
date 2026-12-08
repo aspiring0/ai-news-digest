@@ -43,10 +43,10 @@
       {% if page == 1 %}
       {% if items|length > 1 %}
       <div class="runners">
-        {% for it in items[1:3] %}{% with kind = "runner" %}{% include "_hot_compact.html" %}{% endwith %}{% endfor %}
+        {% for it in items[1:3] %}{% with kind = "runner", rank = loop.index + 1 %}{% include "_hot_compact.html" %}{% endwith %}{% endfor %}
       </div>
       {% endif %}
-      {% for it in items[3:10] %}{% with kind = "row" %}{% include "_hot_compact.html" %}{% endwith %}{% endfor %}
+      {% for it in items[3:10] %}{% with kind = "row", rank = loop.index + 3 %}{% include "_hot_compact.html" %}{% endwith %}{% endfor %}
       {% for it in items[10:] %}{% set rank = loop.index + 10 %}{% include "_item.html" %}{% endfor %}
       {% else %}
       {% for it in items %}{% set rank = loop.index + (page - 1) * per_page %}{% include "_item.html" %}{% endfor %}
@@ -88,7 +88,7 @@
     {% endif %}
     <div class="side-card side-stats">
       <div class="row-s"><span>在库资讯</span><b>{{ stats.total }} 条</b></div>
-      <div class="row-s"><span>信息源</span><b>32 个 + 模型雷达</b></div>
+      <div class="row-s"><span>信息源</span><b>32 个 + 模型榜</b></div>
       <div class="row-s"><span>更新周期</span><b>每 4 小时</b></div>
       <div class="row-s"><span>数据保留</span><b>14 天</b></div>
     </div>
