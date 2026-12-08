@@ -70,6 +70,13 @@ def init_db() -> None:
             conn.execute("ALTER TABLE news_items ADD COLUMN title_cn TEXT")
         if "description_cn" not in cols:
             conn.execute("ALTER TABLE news_items ADD COLUMN description_cn TEXT")
+        # v0.5.1：GitHub 仓库元信息（trending 源，供展示与 star 筛选）
+        if "stars" not in cols:
+            conn.execute("ALTER TABLE news_items ADD COLUMN stars INTEGER")
+        if "forks" not in cols:
+            conn.execute("ALTER TABLE news_items ADD COLUMN forks INTEGER")
+        if "language" not in cols:
+            conn.execute("ALTER TABLE news_items ADD COLUMN language TEXT")
         # v0.3：键值 meta 表（健康检查记录上次抓取时间等）
         conn.execute(
             """
@@ -246,8 +253,8 @@ def insert_items(rows: list[dict]) -> tuple[int, int]:
         for r in rows:
             try:
                 cur = conn.execute(
-                    "INSERT OR IGNORE INTO news_items (url, title, source_name, published_at, fetched_at, score, summary)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT OR IGNORE INTO news_items (url, title, source_name, published_at, fetched_at, score, summary, stars, forks, language)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         r["url"],
                         r["title"],
@@ -256,6 +263,9 @@ def insert_items(rows: list[dict]) -> tuple[int, int]:
                         _iso(r.get("fetched_at")),
                         r["score"],
                         r.get("summary"),
+                        r.get("stars"),
+                        r.get("forks"),
+                        r.get("language"),
                     ),
                 )
                 if cur.rowcount:
@@ -268,11 +278,47 @@ def insert_items(rows: list[dict]) -> tuple[int, int]:
                             "UPDATE news_items SET summary = ? WHERE url = ? AND (summary IS NULL OR summary = '')",
                             (r["summary"], r["url"]),
                         )
+                    # 回填：旧数据没存 star/语言，重抓到同 URL 时补上
+                    if r.get("stars") is not None:
+                        conn.execute(
+                            "UPDATE news_items SET stars = ?, forks = ?, language = ?"
+                            " WHERE url = ? AND stars IS NULL",
+                            (r["stars"], r.get("forks"), r.get("language"), r["url"]),
+                        )
             except Exception as e:  # noqa: BLE001 - 单行坏数据不中断整批入库
                 skipped += 1
                 # 静默跳过曾让排错困难：至少留下 url 与异常原因可追查
                 logger.warning("入库失败跳过 url=%s: %s", r.get("url"), e)
     return added, skipped
+
+
+def prune_github_releases(repos: list[str]) -> int:
+    """GitHub Releases 降噪：每个仓库只保留最新 1 个版本条目。
+
+    repos 是抓取器跟踪的仓库列表（如 openai/codex）。旧版本流水对资讯页
+    是噪音（同一 CLI 一天能发好几版），保留最新版即可。返回删除行数。
+    """
+    global _data_version
+    deleted = 0
+    with _connect() as conn:
+        for repo in repos:
+            rows = conn.execute(
+                "SELECT url, published_at, fetched_at FROM news_items"
+                " WHERE source_name = 'GitHub Releases' AND url LIKE ?",
+                (f"https://github.com/{repo}/releases/%",),
+            ).fetchall()
+            if len(rows) <= 1:
+                continue
+            def _ts(r):
+                return r["published_at"] or r["fetched_at"] or ""
+            newest = max(rows, key=_ts)
+            for r in rows:
+                if r["url"] != newest["url"]:
+                    conn.execute("DELETE FROM news_items WHERE url = ?", (r["url"],))
+                    deleted += 1
+    if deleted:
+        _data_version += 1
+    return deleted
 
 
 def cleanup() -> int:
@@ -301,6 +347,9 @@ def _row_to_dict(row: sqlite3.Row) -> dict:
         "fetched_at": fetched,
         "score": score,
         "summary": row["summary"] if "summary" in keys else None,
+        "stars": row["stars"] if "stars" in keys else None,
+        "forks": row["forks"] if "forks" in keys else None,
+        "language": row["language"] if "language" in keys else None,
         "hot_score": round(hot_score(score, published, fetched), 2),
     }
     # B1：待中文整理（英文未翻译）→ 响应层实时计算（落点①），翻译完成自动消失

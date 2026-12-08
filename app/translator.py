@@ -98,12 +98,14 @@ def translate_untranslated(limit: int = 60) -> int:
             "SELECT url, title FROM news_items"
             " WHERE (title_cn IS NULL OR title_cn = '')"
             " AND source_name NOT LIKE 'arXiv%'"  # 论文流不占翻译配额（~45 条/日会吃掉 60 条/轮预算），保持英文展示
-            " ORDER BY COALESCE(published_at, fetched_at) DESC LIMIT ?",
-            (limit,),
+            " ORDER BY COALESCE(published_at, fetched_at) DESC",
         ).fetchall()
 
+    # SQL 取全量未翻译（含中文源，title_cn 为空但无需翻译），Python 侧按
+    # 「确实含英文」过滤后再截 limit——否则最新 60 条若多为中文源条目，
+    # 英文积压永远轮不到（v0.5.1 实测踩坑：连续多轮 0 进度）。
     title_url = {r["title"]: r["url"] for r in rows}
-    pending = [t for t in title_url if _needs_translation(t)]
+    pending = [t for t in title_url if _needs_translation(t)][:limit]
     if not pending:
         return 0
 

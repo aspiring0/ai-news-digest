@@ -137,16 +137,30 @@ def timeline(request: Request, page: int = 1):
 # ---------------- GitHub 生态独立视图（Trending / Releases / Star 飙升） ----------------
 
 GITHUB_SOURCES = ("GitHub Trending", "GitHub Releases", "Star 飙升")
+GITHUB_SOURCE_KEYS = {"trending": "GitHub Trending", "releases": "GitHub Releases", "stars": "Star 飙升"}
 
 
-def _github_items(page: int, per_page: int) -> tuple[list[dict], int]:
-    """三源混排按 hot_score 倒序 + 屏蔽过滤 + 收藏标记，分页返回。"""
-    marks = ",".join("?" * len(GITHUB_SOURCES))
+def _github_items(
+    page: int,
+    per_page: int,
+    min_stars: int = 0,
+    source: str = "",
+) -> tuple[list[dict], int]:
+    """三源混排按 hot_score 倒序 + 屏蔽过滤 + 收藏标记，分页返回。
+
+    min_stars：star 门槛筛选（仅对带 star 数据的条目生效，releases 等无 star 条目不受限）。
+    source：'' 全部 / trending / releases / stars。
+    """
+    sources = (GITHUB_SOURCE_KEYS[source],) if source in GITHUB_SOURCE_KEYS else GITHUB_SOURCES
+    marks = ",".join("?" * len(sources))
     with db._connect() as conn:
         rows = conn.execute(
-            f"SELECT * FROM news_items WHERE source_name IN ({marks})", GITHUB_SOURCES
+            f"SELECT * FROM news_items WHERE source_name IN ({marks})", sources
         ).fetchall()
     items = db._filter_blocked([db._row_to_dict(r) for r in rows])
+    if min_stars > 0:
+        # 有 star 数据的按门槛过滤；无 star 数据的（Releases）在门槛 >0 时视为不满足
+        items = [x for x in items if (x.get("stars") or 0) >= min_stars]
     items.sort(key=lambda x: x["hot_score"], reverse=True)
     total = len(items)
     start = (max(1, page) - 1) * per_page
@@ -154,23 +168,34 @@ def _github_items(page: int, per_page: int) -> tuple[list[dict], int]:
 
 
 @app.get("/github")
-def github_page(request: Request, page: int = 1):
-    """GitHub 生态独立页：仓库趋势 / 版本发布 / Star 飙升按热度混排。"""
+def github_page(request: Request, page: int = 1, min_stars: int = 0, source: str = ""):
+    """GitHub 生态独立页：仓库趋势 / 版本发布 / Star 飙升按热度混排，支持 star 门槛与来源筛选。"""
     page = max(1, page)
-    items, total = _github_items(page, PER_PAGE)
+    min_stars = min_stars if min_stars in (0, 100, 1000, 10000) else 0
+    source = source if source in GITHUB_SOURCE_KEYS else ""
+    items, total = _github_items(page, PER_PAGE, min_stars, source)
     total_pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)
     return templates.TemplateResponse(
         request,
         "github.html",
-        {"items": items, "page": page, "total_pages": total_pages, "total": total},
+        {
+            "items": items,
+            "page": page,
+            "total_pages": total_pages,
+            "total": total,
+            "min_stars": min_stars,
+            "source": source,
+        },
     )
 
 
 @app.get("/api/github")
-def api_github(page: int = 1):
+def api_github(page: int = 1, min_stars: int = 0, source: str = ""):
     """GitHub 生态条目（JSON）：与时间线同构 {items, total, page, total_pages}。"""
     page = max(1, page)
-    items, total = _github_items(page, PER_PAGE)
+    min_stars = min_stars if min_stars in (0, 100, 1000, 10000) else 0
+    source = source if source in GITHUB_SOURCE_KEYS else ""
+    items, total = _github_items(page, PER_PAGE, min_stars, source)
     total_pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)
     return {"ok": True, "items": items, "total": total, "page": page, "total_pages": total_pages}
 

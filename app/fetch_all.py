@@ -39,6 +39,9 @@ def run_once() -> dict:
                         "fetched_at": now,
                         "score": static_score(score_class, pos, upstream),
                         "summary": getattr(item, "summary", None),
+                        "stars": getattr(item, "stars", None),
+                        "forks": getattr(item, "forks", None),
+                        "language": getattr(item, "language", None),
                     }
                 )
             summary[name] = {"ok": True, "fetched": len(items), "at": now.isoformat()}
@@ -70,6 +73,16 @@ def run_once() -> dict:
             logger.warning("[%s] 自定义源抓取失败: %s", cs["name"], e)
 
     added, skipped = db.insert_items(rows)
+
+    # v0.5.1：Releases 降噪——每个仓库只保留最新 1 个版本条目
+    try:
+        from .fetchers.github_releases import REPOS
+
+        pruned = db.prune_github_releases([r for r, _ in REPOS])
+        if pruned:
+            logger.info("GitHub Releases 修剪旧版本 %d 条", pruned)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("GitHub Releases 修剪失败: %s", e)
 
     # v0.4.9：模型雷达（OpenRouter 数据产品：新模型/价格变动/免费档事件）
     # 在常规入库之后单独跑——它自己读快照、diff、入库、落盘新快照

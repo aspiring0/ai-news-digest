@@ -12,3 +12,9 @@ build/
 dist/
 *.spec
 .exe_test/
+
+# 运维临时产物与密钥导出
+providers.json
+page_*.html
+deploy_ai-news.tar.gz
+.superpowers/

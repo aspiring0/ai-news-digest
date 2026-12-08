@@ -10,7 +10,6 @@
   <div class="row-main">
     {% if rank is defined %}<span class="rank {{ 'r%d'|format(rank) if rank <= 3 else 'dim' }}" title="第 {{ rank }} 名">{{ rank }}</span>{% endif %}
     <a class="title" href="{{ it.url if it.url.startswith('http') else '#' }}" target="_blank" rel="noopener">{{ it.title_cn or it.title }}</a>
-    <span class="spacer"></span>
     <button class="star" title="收藏/取消" onclick='toggleBookmark({{ it.url|tojson }}, this)'>{{ "已收藏" if it.bookmarked else "收藏" }}</button>
   </div>
   {% if it.title_cn and it.title != it.title_cn %}
@@ -20,6 +19,9 @@
   <div class="row-desc">{{ it.description_cn }}</div>
   {% endif %}
   <div class="row-sub">
+    {% if it.stars %}
+      <span class="gh-meta" title="{{ it.stars }} stars / {{ it.forks or 0 }} forks">★ {% if it.stars >= 1000 %}{{ '%.1f'|format(it.stars / 1000) }}k{% else %}{{ it.stars }}{% endif %}{% if it.language %} · {{ it.language }}{% endif %}</span>
+    {% endif %}
     <span class="meta">{% if it.category is defined and it.category %}{{ it.category }} · {% endif %}{% if ts %}<time class="rel" datetime="{{ ts.isoformat() }}">{{ ts.strftime('%m-%d %H:%M') }}</time>{% else %}时间未知{% endif %}</span>
     <span class="spacer"></span>
     <button class="sum-btn" onclick='openSummary({{ it.url|tojson }}, {{ it.title|tojson }})'>汇总</button>

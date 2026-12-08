@@ -4,15 +4,32 @@
 {% block content %}
 <h1>GitHub 生态</h1>
 <p class="hint">Trending / Releases / Star 飙升三源混排，按热度倒序，共 {{ total }} 条。GitHub 条目自带 Clone / Fork 快捷操作。</p>
-{% if items %}
+{% if items or min_stars or source %}
+  <div class="gh-filter" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-4px 0 12px">
+    <span style="font-size:12px;color:var(--muted);margin-right:2px">star ≥</span>
+    {% for v, label in [(0, '全部'), (100, '100'), (1000, '1k'), (10000, '10k')] %}
+      <a class="chip {{ 'active' if min_stars == v else '' }}"
+         href="/github?min_stars={{ v }}{% if source %}&source={{ source }}{% endif %}">{{ label }}</a>
+    {% endfor %}
+    <span style="font-size:12px;color:var(--muted);margin:0 2px 0 10px">来源</span>
+    <a class="chip {{ 'active' if not source else '' }}" href="/github?{% if min_stars %}min_stars={{ min_stars }}{% endif %}">全部</a>
+    <a class="chip {{ 'active' if source == 'trending' else '' }}" href="/github?source=trending{% if min_stars %}&min_stars={{ min_stars }}{% endif %}">Trending</a>
+    <a class="chip {{ 'active' if source == 'releases' else '' }}" href="/github?source=releases{% if min_stars %}&min_stars={{ min_stars }}{% endif %}">版本发布</a>
+    <a class="chip {{ 'active' if source == 'stars' else '' }}" href="/github?source=stars{% if min_stars %}&min_stars={{ min_stars }}{% endif %}">Star 飙升</a>
+    <label class="unread-toggle" style="margin-left:10px"><input type="checkbox" id="only-unread"> 只看未读</label>
+  </div>
+{% elif items %}
   <p style="margin:-6px 0 12px"><label class="unread-toggle"><input type="checkbox" id="only-unread"> 只看未读</label></p>
+{% endif %}
+{% if items %}
   <div id="github-list">
   {% for it in items %}{% include "_item.html" %}{% endfor %}
   </div>
   <div class="pager">
-    {% if page > 1 %}<a href="/github?page={{ page - 1 }}">← 上一页</a>{% endif %}
+    {% set qs %}{% if min_stars %}min_stars={{ min_stars }}&{% endif %}{% if source %}source={{ source }}&{% endif %}{% endset %}
+    {% if page > 1 %}<a href="/github?{{ qs }}page={{ page - 1 }}">← 上一页</a>{% endif %}
     <span class="cur">第 {{ page }} / {{ total_pages }} 页</span>
-    {% if page < total_pages %}<a href="/github?page={{ page + 1 }}">下一页 →</a>{% endif %}
+    {% if page < total_pages %}<a href="/github?{{ qs }}page={{ page + 1 }}">下一页 →</a>{% endif %}
   </div>
 {% else %}
   <div class="empty">暂无数据，首次抓取可能还在进行中，稍后刷新试试。</div>

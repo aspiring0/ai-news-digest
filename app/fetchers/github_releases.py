@@ -18,7 +18,12 @@ REPOS = [
 ]
 
 
-def fetch(limit: int = 10) -> list[NewsItem]:
+def fetch(limit: int = 1) -> list[NewsItem]:
+    """每个仓库只取最新 1 个版本（feed 本身按时间倒序）。
+
+    旧版本流水对资讯页是噪音（一个 CLI 一天能发好几版），
+    历史版本条目由 db.prune_github_releases() 负责清理。
+    """
     items: list[NewsItem] = []
     for repo, label in REPOS:
         url = f"https://github.com/{repo}/releases.atom"
@@ -28,4 +33,4 @@ def fetch(limit: int = 10) -> list[NewsItem]:
             items.append(it)
         if entries:
             logger.info("[GitHub Releases] %s 最新 %s", repo, entries[0].title.strip())
-    return items[:limit]
+    return items

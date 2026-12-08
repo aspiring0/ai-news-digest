@@ -38,6 +38,9 @@ class NewsItem:
     published_at: datetime | None = None  # 缺失时入库记抓取时间
     score: float | None = None  # 抓取时按源内位置打分；None 则由 scorer 按类别补
     summary: str | None = None  # RSS 描述（纯文本）：摘要正文抓取失败时兜底
+    stars: int | None = None  # GitHub 仓库 star 数（trending 源，供展示/筛选）
+    forks: int | None = None  # GitHub 仓库 fork 数
+    language: str | None = None  # 仓库主语言
 
 
 def to_utc(dt: datetime | None) -> datetime | None:
