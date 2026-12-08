@@ -3,48 +3,61 @@
 {% block nav_active %}timeline{% endblock %}
 {% block content %}
 <h1>时间线</h1>
-<p class="hint">按发布时间倒序，共 {{ total }} 条。点击标题或「摘要」查看 AI 解读。</p>
-{% if items %}
+<p class="hint">按北京日分组、发布时间倒序，共 {{ total_days }} 天。点日期头折叠当天；点标题或「摘要」查看 AI 解读。</p>
+{# _chips.html 只认扁平的 items：把当页各天的条目拼回一个列表，供来源筛选条统计用 #}
+{% set ns = namespace(flat=[]) %}
+{% for _label, _its in days %}{% set ns.flat = ns.flat + _its %}{% endfor %}
+{% set items = ns.flat %}
+{% if days %}
   {% include "_chips.html" %}
+  {% if items %}
   <p style="margin:-6px 0 12px"><label class="unread-toggle"><input type="checkbox" id="only-unread"> 只看未读</label></p>
+  {% endif %}
   <div id="timeline-list">
-  {% for it in items %}{% include "_item.html" %}{% endfor %}
-  </div>
-  <div class="pager">
-    {% if page > 1 %}<a href="/timeline?page={{ page - 1 }}">← 上一页</a>{% endif %}
-    <span class="cur">第 {{ page }} / {{ total_pages }} 页</span>
-    {% if page < total_pages %}<a href="/timeline?page={{ page + 1 }}">下一页 →</a>{% endif %}
+  {% for label, its in days %}
+  <section class="day" data-day="{{ label }}">
+    <button class="day-header" type="button" aria-expanded="true">{{ label }} · {{ its|length }} 条</button>
+    <div class="day-body">
+    {% for it in its %}{% include "_item.html" %}{% endfor %}
+    </div>
+  </section>
+  {% endfor %}
   </div>
 {% else %}
   <div class="empty">暂无数据，首次抓取可能还在进行中，稍后刷新试试。</div>
 {% endif %}
+{% if total_days %}
+<div class="pager">
+  {% if page > 1 %}<a href="/timeline?page={{ page - 1 }}">← 更近 3 天</a>{% endif %}
+  <span class="cur">第 {{ page }} / {{ total_pages }} 页 · 共 {{ total_days }} 天</span>
+  {% if page < total_pages %}<a href="/timeline?page={{ page + 1 }}">更早 3 天 →</a>{% endif %}
+</div>
+{% endif %}
 <script>
-  /* 日期分组头：按浏览器本地时区的自然日分组，并统计当日条数 */
+  /* 日期头折叠：状态按日标签存 localStorage，刷新后还原（不涉及后端） */
   (function () {
-    const list = document.getElementById("timeline-list");
-    if (!list) return;
-    const today = new Date();
-    const keyOf = d => d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
-    const todayKey = keyOf(today);
-    const yesterday = new Date(today.getTime() - 86400000);
-    const yKey = keyOf(yesterday);
-    const items = Array.from(list.querySelectorAll(".item[data-ts]"));
-    const counts = {};
-    items.forEach(el => {
-      const k = keyOf(new Date(el.getAttribute("data-ts")));
-      counts[k] = (counts[k] || 0) + 1;
-    });
-    let last = null;
-    items.forEach(el => {
-      const d = new Date(el.getAttribute("data-ts"));
-      const key = keyOf(d);
-      if (key === last) return;
-      last = key;
-      const label = key === todayKey ? "今天" : (key === yKey ? "昨天" : (d.getMonth() + 1) + " 月 " + d.getDate() + " 日");
-      const head = document.createElement("div");
-      head.className = "date-head";
-      head.textContent = label + " · " + counts[key] + " 条";
-      list.insertBefore(head, el);
+    var KEY = "tl-collapsed-days";
+    var days = Array.from(document.querySelectorAll(".day[data-day]"));
+    if (!days.length) return;
+    var collapsed;
+    try { collapsed = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch (e) { collapsed = new Set(); }
+    var save = function () {
+      try { localStorage.setItem(KEY, JSON.stringify(Array.from(collapsed))); } catch (e) {}
+    };
+    days.forEach(function (day) {
+      var label = day.getAttribute("data-day");
+      var head = day.querySelector(".day-header");
+      if (!head) return;
+      if (collapsed.has(label)) {
+        day.classList.add("collapsed");
+        head.setAttribute("aria-expanded", "false");
+      }
+      head.addEventListener("click", function () {
+        var nowCollapsed = day.classList.toggle("collapsed");
+        head.setAttribute("aria-expanded", nowCollapsed ? "false" : "true");
+        if (nowCollapsed) { collapsed.add(label); } else { collapsed.delete(label); }
+        save();
+      });
     });
   })();
 </script>

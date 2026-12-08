@@ -7,6 +7,7 @@ import re
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from math import ceil
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
@@ -30,6 +31,8 @@ templates.env.globals["badge"] = heat.badge
 STATIC_DIR = os.path.join(BASE_DIR, "..", "static")
 
 PER_PAGE = 20
+# 时间线分页单位是「北京自然日」而不是条数（一页固定 N 天，条数浮动）
+DAYS_PER_PAGE = 3
 LOCAL_TZ = ZoneInfo(os.environ.get("TZ", "Asia/Shanghai"))
 
 
@@ -130,18 +133,22 @@ def hot(request: Request, page: int = 1, personal: int = 0):
 
 @app.get("/timeline")
 def timeline(request: Request, page: int = 1):
+    """时间线：服务端按北京日分桶，一页 = DAYS_PER_PAGE 天（日期头即分页边界）。"""
     page = max(1, page)
-    items, total = db.get_timeline(page=page, per_page=PER_PAGE)
-    heat.assign_heat_tier(items)
-    total_pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)
+    days, total_days = db.get_timeline_days(page, DAYS_PER_PAGE)
+    # 热度和收藏按「天」分别算：日期头内的胶囊/头像/收藏按钮都以当天为口径
+    for _label, its in days:
+        _mark_bookmarks(its)
+        heat.assign_heat_tier(its)
+    total_pages = max(1, ceil(total_days / DAYS_PER_PAGE))
     return templates.TemplateResponse(
         request,
         "timeline.html",
         {
-            "items": items,
+            "days": days,
             "page": page,
             "total_pages": total_pages,
-            "total": total,
+            "total_days": total_days,
         },
     )
 

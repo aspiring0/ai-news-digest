@@ -275,7 +275,7 @@
                box-shadow:0 0 0 2px var(--surface); }
   .faces span:first-child{ margin-left:0; }
   .faces i{ font-style:normal; font-size:11px; color:var(--text-3); margin-left:3px; }
-  .row-why{ display:flex; gap:8px; align-items:baseline; margin-top:6px; padding-top:6px;
+  .row-why{ display:none; gap:8px; align-items:baseline; margin-top:6px; padding-top:6px;
             border-top:1px solid var(--border); font-size:12px; color:var(--text-3); }
   .row-why span{ flex-shrink:0; color:var(--text-3); opacity:.8; }
   .item.read a.title{ color:var(--text-2); }
@@ -362,10 +362,23 @@
   }
   .gh-actions a:hover{ border-color:var(--accent); color:var(--accent-strong); }
 
-  /* ---- 日期分组头 / 分页 ---- */
-  .date-head{ margin:20px 0 8px; font-size:12px; font-weight:600; color:var(--text-3);
-              display:flex; align-items:center; gap:8px; letter-spacing:.04em; }
-  .date-head::after{ content:""; flex:1; height:1px; background:var(--border); }
+  /* ---- 时间线按日分组（服务端分桶；吸顶日期头可折叠） ---- */
+  .day{ margin-bottom:8px; }
+  .day-header{
+    position:sticky; top:64px; z-index:30;
+    width:100%; text-align:left; border:none; background:var(--ground);
+    padding:8px 0 6px; font-size:12px; font-weight:600; color:var(--text-3);
+    cursor:pointer; display:flex; align-items:center; gap:8px;
+    font-family:inherit; letter-spacing:.04em;
+  }
+  .day-header:hover{ color:var(--text-2); }
+  .day-header::before{ content:"▾"; font-size:10px; transition:transform .15s var(--ease); }
+  .day.collapsed .day-header::before{ transform:rotate(-90deg); }
+  .day.collapsed .day-body{ display:none; }
+  .day-body{ position:relative; padding-left:14px; border-left:1px solid var(--border); margin-left:4px; }
+  @media (max-width:720px){ .day-body{ padding-left:0; border-left:none; margin-left:0; } }
+
+  /* ---- 分页 ---- */
   .pager{ margin:22px 0; text-align:center; font-size:13px; }
   .pager a{ margin:0 8px; color:var(--text-2); border:1px solid var(--border); border-radius:var(--r-s);
             padding:5px 14px; background:var(--surface); }
@@ -550,6 +563,17 @@ var getEngineInfo = (function () {
 })();
 
 /* ---------- 来源筛选 chips（热榜/时间线/收藏） ---------- */
+/* 时间线按日分组：筛完后整天没有可见条目的隐藏掉，日期头文案跟着当前可见数走 */
+function syncDayGroups() {
+  document.querySelectorAll(".day[data-day]").forEach(function (day) {
+    var its = Array.from(day.querySelectorAll(".day-body .item"));
+    if (!its.length) return;
+    var visible = its.filter(function (it) { return it.style.display !== "none"; });
+    var head = day.querySelector(".day-header");
+    if (head) head.textContent = day.getAttribute("data-day") + " · " + visible.length + " 条";
+    day.style.display = visible.length ? "" : "none";
+  });
+}
 (function () {
   var chips = document.getElementById("src-chips");
   if (!chips) return;
@@ -562,6 +586,7 @@ var getEngineInfo = (function () {
     items.forEach(function (it) {
       it.style.display = (!src || it.dataset.source === src) ? "" : "none";
     });
+    syncDayGroups();
   });
   chips.querySelectorAll(".chip").forEach(function (c) {
     var n = c.dataset.src
@@ -641,12 +666,17 @@ function markRead(url) {
   var arr = Array.from(s);
   try { localStorage.setItem(READ_KEY, JSON.stringify(arr.slice(-2000))); } catch (e) {}
   var el = document.querySelector('.item[data-url="' + url + '"]');
-  if (el) el.classList.remove("unread");
+  if (el) { el.classList.remove("unread"); el.classList.add("read"); }
 }
 (function () {
   var read = _readSet();
   document.querySelectorAll(".item[data-url]").forEach(function (el) {
-    if (!read.has(el.getAttribute("data-url"))) el.classList.add("unread");
+    if (!read.has(el.getAttribute("data-url"))) {
+      el.classList.add("unread");
+      /* 推荐理由行默认 display:none（防首屏闪现），只给未读条目显出来 */
+      var why = el.querySelector(".row-why");
+      if (why) why.style.display = "flex";
+    }
   });
   /* 点标题（跳原文）或点开汇总 → 记为已读 */
   document.addEventListener("click", function (e) {
@@ -673,6 +703,7 @@ function markRead(url) {
           items.forEach(function (it) { if (it.dataset.source !== src) it.style.display = "none"; });
         }
       }
+      syncDayGroups();
     });
   }
   /* 自上次到访新增 N 条横幅 */

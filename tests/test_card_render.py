@@ -52,7 +52,9 @@ def test_faces_cap_at_five_and_overflow_marker(client, monkeypatch):
     items = [{"url": "https://e.com/7", "title": "T7", "source_name": "S",
               "published_at": now, "fetched_at": now, "score": 60, "hot_score": 50,
               "_story": _story([f"S{i}" for i in range(7)])}]
-    monkeypatch.setattr("app.main.db.get_timeline", lambda *a, **k: (items, 1))
+    # /timeline 自 v0.6 起按北京日分桶（一页 3 天）：单桶包住这些条目即可
+    monkeypatch.setattr("app.main.db.get_timeline_days",
+                        lambda *a, **k: ([("今天 · 12月8日 · 周二", items)], 1))
     html = client.get("/timeline").text
     assert 'class="faces"' in html
     assert html.count('<span style="background:hsl(') == 5, "头像数应封顶 5"
@@ -78,7 +80,8 @@ def test_card_without_story_has_no_faces(client, monkeypatch):
     now = datetime.now(timezone.utc)
     items = [{"url": "https://e.com/2", "title": "T2", "source_name": "S", "published_at": now,
               "fetched_at": now, "score": 60, "hot_score": 50, "description_cn": "描述。"}]
-    monkeypatch.setattr("app.main.db.get_timeline", lambda *a, **k: (items, 1))
+    monkeypatch.setattr("app.main.db.get_timeline_days",
+                        lambda *a, **k: ([("今天 · 12月8日 · 周二", items)], 1))
     html = client.get("/timeline").text
     assert 'class="faces"' not in html
     assert 'class="row-why"' in html          # 无 _story 退化为描述
@@ -89,7 +92,8 @@ def test_dom_constraints_preserved(client, monkeypatch):
     # 带 description_cn 才有推荐理由行——本用例要断言 row-why 内部不含 time.rel
     items = [{"url": "https://e.com/3", "title": "T3", "source_name": "S", "published_at": now,
               "fetched_at": now, "score": 60, "hot_score": 50, "description_cn": "描述。"}]
-    monkeypatch.setattr("app.main.db.get_timeline", lambda *a, **k: (items, 1))
+    monkeypatch.setattr("app.main.db.get_timeline_days",
+                        lambda *a, **k: ([("今天 · 12月8日 · 周二", items)], 1))
     html = client.get("/timeline").text
     for needle in ('data-url="https://e.com/3"', 'data-title="T3"', 'data-ts="',
                    'class="row-main"', '<a class="title"', 'class="row-sub"',
