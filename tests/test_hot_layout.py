@@ -104,6 +104,21 @@ def test_compact_rows_keep_dom_contract(client, monkeypatch):
     assert re.findall(r'data-url="https://e.com/(\d+)"', html)[:10] == [str(i) for i in range(10)]
 
 
+def test_lead_row_why_visible(client, monkeypatch):
+    """Lead 是 `<section class="lead">` 而不是 `.item`，不在「未读才展开 row-why」的
+    JS 循环里（`_base.html` 只遍历 `.item[data-url]`）。所以 `.row-why` 的全局
+    `display:none` 必须由 `.lead .row-why` 覆盖回来，否则 hero 的推荐理由行对所有
+    用户状态都不可见（元素在 HTML 里，但永远不显示）。"""
+    items = _mk(PER_PAGE)
+    monkeypatch.setattr("app.main.db.get_hot_stories", lambda *a, **k: (items, PER_PAGE))
+    html = client.get("/hot").text
+    lead_block = html.split('class="lead"', 1)[1].split("</section>", 1)[0]
+    assert 'class="row-why"' in lead_block, "Lead 内应有推荐理由行（why_text 有素材时）"
+    assert "3 家报道" in lead_block, "Lead 的理由行要带真实文案"
+    assert ".lead .row-why{ display:flex; }" in html, \
+        "CSS 必须把 Lead 的理由行显出来——.item 的已读/未读循环管不到 .lead"
+
+
 def test_chat_page_context_selector_covers_lead():
     """静态契约：getPageContext 必须同时选 .lead[data-url] 与 .item[data-url]，
     标题查找要回退到 .lead-title——否则三档版式下 rank 1 丢失且编号错位。"""

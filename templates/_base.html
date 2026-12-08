@@ -278,6 +278,9 @@
   .row-why{ display:none; gap:8px; align-items:baseline; margin-top:6px; padding-top:6px;
             border-top:1px solid var(--border); font-size:12px; color:var(--text-3); }
   .row-why span{ flex-shrink:0; color:var(--text-3); opacity:.8; }
+  /* Lead 区块不是 .item，不在「未读才展开」的 JS 循环里：它没有已读/未读生命周期，
+     理由行始终显示（否则被上面的 display:none 永久藏掉）。 */
+  .lead .row-why{ display:flex; }
   .item.read a.title{ color:var(--text-2); }
   .item.read .row-desc{ color:var(--text-3); }
 
