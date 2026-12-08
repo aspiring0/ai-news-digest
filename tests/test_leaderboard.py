@@ -16,10 +16,17 @@ def test_cn_vendors_exact():
 
 def test_ranked_sorts_by_aa_and_dedups_variants():
     out = leaderboard([
-        _m("a/x:batch", 60), _m("a/x", 60), _m("a/x:free", 60), _m("b/y", 65), _m("c/z", 55),
+        _m("a/x:batch", 60), _m("a/x:free", 60), _m("a/x", 60), _m("b/y", 65), _m("c/z", 55),
     ])
     ids = [m["id"] for m in out["ranked"]]
-    assert ids == ["b/y", "a/x", "c/z"]              # batch 剔除；同 base 留无后缀
+    # batch 剔除；同 base 留无后缀（:free 虽先出现，优先级更高者胜，不是首见胜）
+    assert ids == ["b/y", "a/x", "c/z"]
+
+
+def test_dedup_before_split_drops_scored_variant():
+    out = leaderboard([_m("a/x", None), _m("a/x:free", 60)])
+    assert out["ranked"] == []
+    assert [m["id"] for m in out["unevaluated"]] == ["a/x"]
 
 
 def test_dedup_prefers_free_over_tee():

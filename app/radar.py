@@ -33,9 +33,11 @@ SCORE_CLASS = "radar"
 CN_VENDORS = frozenset(
     {"qwen", "z-ai", "deepseek", "moonshotai", "minimax", "tencent", "inclusionai", "xiaomi"}
 )
-# 变体后缀白名单（OpenRouter 实测仅这三种）与去重优先级：值越小越优先
-_VARIANT_SUFFIXES = (":batch", ":free", ":tee")
-_VARIANT_PRIORITY = {"": 0, ":free": 1, ":tee": 2}
+# 变体后缀 → 去重优先级（值越小越优先）。白名单就是 OpenRouter 实测的这三种；
+# :batch 虽在表内但永不参与优先级比较——它在入榜前就被整条丢弃（见 leaderboard）。
+_VARIANT_PRIORITY = {"": 0, ":free": 1, ":tee": 2, ":batch": 3}
+# 可拆分后缀由上面这张表派生（长后缀优先匹配），避免两份白名单各自维护走样
+_VARIANT_SUFFIXES = tuple(sorted((s for s in _VARIANT_PRIORITY if s), key=len, reverse=True))
 
 NEW_MODEL_DAYS = 3          # 首跑回溯窗口 & 首见判定的"新模型"上限
 PRICE_CHANGE_PCT = 20.0     # 价格变化 ≥20% 才值得一条事件
@@ -280,6 +282,15 @@ def leaderboard(models: list[dict]) -> dict:
     追加 base_id / variant / is_cn / created_dt 四个字段（不改入参）。
     同一 base_id 的多个变体只留一个（优先无后缀 > :free > :tee），
     :batch 变体与基础模型同价同规格，直接丢弃。纯函数：无 IO、无副作用。
+
+    去重是全局的，发生在 ranked / unevaluated 分组之前：同一 base_id 只留优先级
+    最高的那一个变体，被丢弃变体的 aa_index **不会**回填到保留项上。因此"基名
+    无分、:free 变体有分"的模型会整体落到 unevaluated（刻意的取舍：宁可少一条
+    排行，也不能让同一个模型在两栏里各出现一次）。
+
+    入参契约：每项须为 _parse_model() 的形状，至少含 id / name / vendor /
+    aa_index（float 或 None）/ created_at（ISO 字符串或 None）。注意
+    db.get_model_snapshot() 的行用 model_id 作主键，调用前需重映射为 id。
     """
     by_base: dict[str, dict] = {}
     for m in models or []:
