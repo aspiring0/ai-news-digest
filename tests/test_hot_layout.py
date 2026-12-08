@@ -89,9 +89,13 @@ def test_compact_rows_keep_dom_contract(client, monkeypatch):
     assert 'data-title="T4"' in html and 'data-ts=' in html
     assert 'class="star"' in html
 
-    # 1) 紧凑档不得带汇总/讨论/屏蔽按钮：只有 items[10:] 的 PER_PAGE-10 张 _item.html 卡有
-    for forbidden in ("sum-btn", "discuss-btn", "block-btn"):
+    # 1) 紧凑档不得带汇总/讨论按钮：只有 items[10:] 的 PER_PAGE-10 张 _item.html 卡有
+    for forbidden in ("sum-btn", "discuss-btn"):
         assert html.count(f'class="{forbidden}"') == PER_PAGE - 10, forbidden
+    # v0.6.1：屏蔽按钮覆盖 2–20 名（紧凑卡也带）；Lead 是 section.lead 不在 .item 体系，不带
+    assert html.count('class="block-btn"') == PER_PAGE - 1
+    # v0.6.1：多源故事的 2–20 名卡都带「各源报道」折叠区（_mk 的 count=3 ≥ 2）
+    assert html.count('class="story-members"') == PER_PAGE - 1
 
     # 2) 聊天契约：按 getPageContext 的选择器取前 10 条，DOM 序必须是名次序 0..9
     parser = _ChatPageNodes()

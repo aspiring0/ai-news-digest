@@ -1,7 +1,8 @@
 {# 热榜紧凑卡（Runner 第 2–3 名 / Row 第 4–10 名）。
-   外壳仍是 .item[data-*]：分类徽章 JS 找 `.item[data-title]`，已读/收藏 JS 找
-   `.item[data-url]`，所以 data-* 属性必须与 _item.html 保持同一套。
-   不放 .sum-btn / .discuss-btn / .block-btn——紧凑档只做「点标题读原文 + 收藏」。 #}
+   外壳仍是 .item[data-*]：分类徽章 JS 找 `.item[data-title]`，已读/收藏/屏蔽 JS 找
+   `.item[data-url]` / `.block-btn`，所以 data-* 属性必须与 _item.html 保持同一套。
+   v0.6.1：补回 .block-btn（屏蔽是反目标里"必须原样可用"的功能）与 .story-members
+   （多源报道展开）；仍不放 .sum-btn / .discuss-btn——紧凑档以读原文为主。 #}
 {% set kind = kind|default('row') %}
 {% set ts = it.published_at or it.fetched_at or it.bookmarked_at %}
 {% set b = badge(it, now) %}
@@ -18,6 +19,7 @@
   <span class="badge-{{ bcls }}">{{ b }}</span>
   {%- endif -%}
   <button class="star" title="收藏/取消" onclick='toggleBookmark({{ it.url|tojson }}, this)'>{{ "已收藏" if it.bookmarked else "收藏" }}</button>
+  <button class="block-btn" title="不感兴趣：屏蔽此条（热榜为整条故事）">✕</button>
 </span>
 {%- endmacro %}
 
@@ -39,5 +41,15 @@
   {% if kind == 'runner' %}
   {% if it.description_cn %}<div class="rc-desc">{{ it.description_cn }}</div>{% endif %}
   {{ rc_meta(it, b, bcls) }}
+  {% endif %}
+  {% if it._story is defined and it._story.count > 1 %}
+  <details class="story-members">
+    <summary>各源报道（{{ it._story.count }}）</summary>
+    <ul>
+      {% for m in it._story.members %}
+      <li><a href="{{ m.url if m.url.startswith('http') else '#' }}" target="_blank" rel="noopener">{{ m.title }}</a><span class="meta"> · {{ m.source_name }}</span></li>
+      {% endfor %}
+    </ul>
+  </details>
   {% endif %}
 </div>
