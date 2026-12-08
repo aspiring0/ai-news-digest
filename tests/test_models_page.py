@@ -1,6 +1,8 @@
 """模型榜页面（/models）：AA 排行 / 筛选 chips / 未评测折叠。"""
 from __future__ import annotations
 
+import re
+
 
 def _snap(monkeypatch, models):
     monkeypatch.setattr("app.main.db.get_model_snapshot", lambda: models)
@@ -36,3 +38,24 @@ def test_unknown_filter_falls_back_to_all(client, monkeypatch):
 def test_old_free_table_gone(client, monkeypatch):
     _snap(monkeypatch, [_m("openai/o", 65)])
     assert "免费模型榜" not in client.get("/models").text
+
+
+def test_sort_headers_map_to_row_data_attributes(client, monkeypatch):
+    """列排序契约：每个 data-sort 键都必须在行上有同名 data-X 属性（数据集键对得上）。
+
+    HTML 的 data-price-in 会映射成 dataset.priceIn，而 JS 用 dataset["price_in"]
+    读取——两者对不上时该列排序静默失效，这里把契约钉住。
+    """
+    _snap(monkeypatch, [_m("openai/o", 65, ow=True), _m("qwen/q", 60)])
+    html = client.get("/models").text
+    keys = re.findall(r'data-sort="([^"]+)"', html)
+    assert keys, "主榜没有可排序列"
+    for key in keys:
+        assert f'data-{key}=' in html, f"data-sort={key} 缺少行属性 data-{key}"
+
+
+def test_aa_header_defaults_to_descending(client, monkeypatch):
+    """服务端已按 AA 降序返回，AA 表头默认 aria-sort 应声明 descending。"""
+    _snap(monkeypatch, [_m("openai/o", 65), _m("qwen/q", 60)])
+    html = client.get("/models").text
+    assert 'data-sort="aa" aria-sort="descending"' in html

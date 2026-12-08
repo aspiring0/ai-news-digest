@@ -66,7 +66,7 @@
     <tr>
       <th>#</th>
       <th>模型</th>
-      <th data-sort="aa" aria-sort="none">AA 指数</th>
+      <th data-sort="aa" aria-sort="descending">AA 指数</th>
       <th data-sort="ctx" aria-sort="none">上下文</th>
       <th data-sort="price_in" aria-sort="none">输入价</th>
       <th>输出价</th>
@@ -78,7 +78,7 @@
     <tr data-id="{{ m.id }}"
         data-aa="{{ m.aa_index if m.aa_index is not none else '' }}"
         data-ctx="{{ m.ctx_k or '' }}"
-        data-price-in="{{ m.in_per_m if m.in_per_m is not none else '' }}"
+        data-price_in="{{ m.in_per_m if m.in_per_m is not none else '' }}"
         data-created="{{ m.created_dt.strftime('%Y-%m-%d') if m.created_dt else '' }}">
       <td class="num">{{ loop.index }}</td>
       <td><a href="{{ m.page }}" target="_blank" rel="noopener">{{ m.name }}</a>{% if m.is_free %}<span class="tag-free">免费</span>{% endif %}{% if m.open_weights %}<span class="tag-ow">开源</span>{% endif %}{% if m.is_cn %}<span class="tag-cn">国产</span>{% endif %}<span class="meta"> · {{ m.vendor }}</span></td>
@@ -94,7 +94,9 @@
 </div>
 {% else %}
 <div class="empty">
-  {% if snap_count %}当前筛选条件下没有带 AA 评测的模型，点「全部」看看。{% else %}快照还没生成——等首轮抓取跑完（或点顶栏「↻ 刷新」）再来。{% endif %}
+  {% if snap_count %}
+    {% if f == 'all' %}还没有带 AA 评测的模型——等下一轮快照更新后再来看看。{% else %}当前筛选条件下没有带 AA 评测的模型，点「全部」看看。{% endif %}
+  {% else %}快照还没生成——等首轮抓取跑完（或点顶栏「↻ 刷新」）再来。{% endif %}
 </div>
 {% endif %}
 
@@ -157,6 +159,10 @@
         var nx = parseFloat(x), ny = parseFloat(y);
         if (isNaN(nx) || isNaN(ny)) return (isNaN(nx) ? 1 : 0) - (isNaN(ny) ? 1 : 0) || 0; // 空值永远最后
         return asc ? nx - ny : ny - nx;
+      }
+      if (!x || !y) {                          // 字符串列同样空值永远最后（升/降序皆然）
+        if (x === y) return 0;
+        return x ? -1 : 1;
       }
       return asc ? x.localeCompare(y) : y.localeCompare(x);
     });
