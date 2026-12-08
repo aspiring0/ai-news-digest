@@ -395,11 +395,9 @@
   }
   function getPageContext() {
     var items = [];
-    // 热榜第 1 名是 section.lead[data-url]（刻意不带 .item：.item 的卡片
-    // padding/border/hover 会破坏 hero 布局），第 2 名起才是 .item[data-url]。
-    // 两个选择器都要，querySelectorAll 返回文档序，lead 天然排第一。
-    document.querySelectorAll(".lead[data-url], .item[data-url]").forEach(function (el, i) {
-      if (i < 10) items.push({ n: i + 1, title: (el.querySelector(".title, .lead-title") || {}).textContent || "", url: el.getAttribute("data-url") || "" });
+    // 取页面前 10 条做上下文；v0.6.2 起第 1 名也是 .item，单个选择器即可。
+    document.querySelectorAll('.item[data-url]').forEach(function (el, i) {
+      if (i < 10) items.push({ n: i + 1, title: (el.querySelector(".title") || {}).textContent || "", url: el.getAttribute("data-url") || "" });
     });
     return items;
   }

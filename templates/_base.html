@@ -173,30 +173,6 @@
   .side-stats .row-s{ display:flex; justify-content:space-between; padding:4px 0; }
   .side-stats b{ color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; }
 
-  /* ---- 今日焦点（收敛版 hero：无渐变，发丝线） ---- */
-  .lead{
-    display:flex; gap:22px; align-items:flex-start; margin:0 0 14px; padding:18px 20px;
-    background:var(--surface); border:1px solid var(--border); border-radius:var(--r-l);
-  }
-  .lead-left{ flex:1; min-width:0; }
-  .lead-brand{ font-size:11px; font-weight:700; letter-spacing:.14em; color:var(--accent); text-transform:uppercase; }
-  .lead-title{
-    display:block; font-size:22px; font-weight:700; letter-spacing:-0.02em; color:var(--text);
-    margin:8px 0 8px; overflow-wrap:anywhere; line-height:1.35;
-  }
-  .lead-title:hover{ color:var(--accent-strong); }
-  .lead-why{ border:1px solid var(--border); background:var(--surface-2); color:var(--text);
-             border-radius:var(--r-s); padding:6px 14px; font-size:13px; cursor:pointer;
-             font-family:inherit; font-weight:600;
-             transition:border-color .15s var(--ease),color .15s var(--ease),background .15s var(--ease); }
-  .lead-why:hover{ border-color:var(--accent); color:var(--accent-strong); }
-  .lead-score{ flex-shrink:0; min-width:96px; text-align:center; border-left:1px solid var(--border); padding:6px 0 6px 20px; }
-  .lead-score span{ font-size:10px; letter-spacing:.12em; color:var(--text-3); display:block; }
-  .lead-score b{ font-family:var(--mono); font-size:24px; color:var(--text); font-weight:600;
-                 font-variant-numeric:tabular-nums; }
-  .lead-rank{ font-family:var(--mono); font-size:12px; color:var(--rank1);
-              letter-spacing:.1em; margin-right:8px; }
-  .lead-meta{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
 
   /* ---- 筛选 chips：中性 pill，激活才出现强调色 ---- */
   .chips{ display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 6px; }
@@ -264,6 +240,15 @@
          color:var(--text-3); align-self:center; border-radius:var(--r-s); font-family:inherit;
          transition:color .15s var(--ease); }
   .star:hover{ color:var(--accent-strong); }
+  /* ---- v0.6.2 统一卡片：第 1 名只是字号略大 + 一个焦点标签，结构与其他卡完全一致 ---- */
+  .item.lead{ padding:16px 18px 14px; }
+  .item.lead a.title{ font-size:18px; line-height:1.4; }
+  .item.lead .row-desc{ font-size:13.5px; -webkit-line-clamp:3; }
+  .lead-tag{ font-size:10.5px; font-weight:700; letter-spacing:.12em; color:var(--accent);
+             text-transform:uppercase; margin-right:6px; }
+  .item.lead .row-why{ display:flex; }
+  .item.lead .lead-summary{ -webkit-line-clamp:3; }
+  .lead-why{ margin-top:6px; }
   .row-orig{ margin-top:2px; font-size:11.5px; color:var(--text-3); overflow-wrap:anywhere; }
   .gh-meta{ flex-shrink:0; font-family:var(--mono); font-size:11.5px; color:var(--text-2);
             font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -280,27 +265,8 @@
   .row-why span{ flex-shrink:0; color:var(--text-3); opacity:.8; }
   /* Lead 区块不是 .item，不在「未读才展开」的 JS 循环里：它没有已读/未读生命周期，
      理由行始终显示（否则被上面的 display:none 永久藏掉）。 */
-  .lead .row-why{ display:flex; }
   .item.read a.title{ color:var(--text-2); }
   .item.read .row-desc{ color:var(--text-3); }
-
-  /* ---- 热榜三档版式：Runner 双列 / Row 单行 ---- */
-  .runners{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
-  .item.runner{ margin-bottom:0; }
-  .item.runner a.title{ font-size:16px; }
-  .runner .rc-desc{ margin-top:6px; font-size:13px; color:var(--text-2); line-height:1.5;
-                    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .rc-meta{ display:inline-flex; align-items:center; gap:8px; margin-top:8px; }
-  .item.hot-row{ padding:8px 14px; margin-bottom:6px; }
-  .item.hot-row .row-main{ gap:10px; }
-  .item.hot-row a.title{ font-size:14px; }
-  .hot-row .rc-meta{ display:inline-flex; gap:8px; margin-left:8px; margin-top:0; }
-  /* Row 单行版式：标题 · 来源 · 描述一行（ellipsis 需要 inline-block，inline 不裁剪） */
-  .hot-row .rc-src{ font-size:11.5px; color:var(--text-3); margin-right:6px; }
-  .hot-row .rc-desc{
-    display:inline-block; font-size:12.5px; color:var(--text-2); margin-left:8px;
-    max-width:50ch; vertical-align:bottom; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-  }
 
   /* ---- 热榜徽章：爆 / 新 / 发酵中 ---- */
   .badge-hot,.badge-new,.badge-brewing{ font-size:11px; font-weight:600; padding:1px 6px;
@@ -426,20 +392,15 @@
     .side{ display:none; }
   }
   @media (max-width:720px){
-    .runners{ grid-template-columns:1fr; }
   }
   @media (max-width:640px){
     .topbar{ padding:8px 14px; gap:6px; }
     .nav-search{ width:130px; }
     .u-engine{ display:none; }
     h1{ font-size:16.5px; }
-    .lead{ flex-direction:column; gap:10px; padding:14px 16px; }
-    .lead-title{ font-size:19px; }
-    .lead-score{ border-left:none; padding:0; text-align:left; display:flex; align-items:baseline; gap:8px; }
     .row-main{ gap:8px; }
     .item{ padding:11px 12px 9px; }
     .item a.title{ font-size:14.5px; flex-basis:100%; order:5; }
-    .item.hot-row a.title{ flex-basis:auto; order:0; }
     .row-sub{ gap:6px; }
   }
 </style>

@@ -3,30 +3,6 @@
 {% block nav_active %}hot{% endblock %}
 {% block wrap_mod %}wide{% endblock %}
 {% block content %}
-{% if page == 1 and items %}
-{% set lead = items[0] %}
-{% set lb = badge(lead, now) %}
-<section class="lead" data-url="{{ lead.url }}">
-  <div class="lead-left">
-    <div class="lead-brand"><span class="lead-rank">NO.01</span>今日焦点</div>
-    <a class="lead-title" href="{{ lead.url if lead.url.startswith('http') else '#' }}" target="_blank" rel="noopener">{{ lead.title_cn or lead.title }}</a>
-    {% if lead_summary %}
-    <p style="margin:0 0 4px;font-size:14px"><b>{{ lead_summary.core }}</b></p>
-    <p style="margin:0 0 10px;color:var(--muted);font-size:13px;max-width:62ch">{{ lead_summary.plain }}</p>
-    <button class="lead-why" onclick='openSummary({{ lead.url|tojson }}, {{ lead.title|tojson }})'>展开完整 AI 解读 →</button>
-    {% else %}
-    <button class="lead-why" onclick='openSummary({{ lead.url|tojson }}, {{ lead.title|tojson }})'>为什么重要 · 点开 AI 解读</button>
-    {% endif %}
-    <div class="lead-meta">
-      {% if lb %}<span class="badge-{{ {'爆':'hot','新':'new','发酵中':'brewing'}[lb] }}">{{ lb }}</span>{% endif %}
-      {% if lead._story is defined and lead._story.members %}<span class="faces">{% for m in lead._story.members[:5] %}<span style="background:{{ m.source_name|source_color }}" title="{{ m.source_name }}">{{ m.source_name[:1] }}</span>{% endfor %}{% if lead._story.count > 5 %}<i>+{{ lead._story.count - 5 }}</i>{% endif %}</span>{% endif %}
-      <span class="score heat-{{ lead.heat_tier|default('cool') }}" title="衰减热度分">{{ '%.1f'|format(lead.hot_score) }}</span>
-    </div>
-    {% set _lead_why = why_text(lead) %}{% if _lead_why %}<div class="row-why"><span>推荐理由</span>{{ _lead_why }}</div>{% endif %}
-  </div>
-  <div class="lead-score" title="hot_score = 原始分 × 0.5^(小时/48)"><span>衰减热度</span><b>{{ '%.1f'|format(lead.hot_score) }}</b></div>
-</section>
-{% endif %}
 <div class="layout">
   <div class="main-col">
     <h1>今日热榜</h1>
@@ -40,17 +16,15 @@
       {% if personal and not has_profile %}
       <p class="hint" style="color:var(--amber-text);margin:-6px 0 12px">还没有兴趣画像：去 ⚙ 设置 →「兴趣画像」点「学习画像」（会用你的行为日志蒸馏一次）。</p>
       {% endif %}
-      {% if page == 1 %}
-      {% if items|length > 1 %}
-      <div class="runners">
-        {% for it in items[1:3] %}{% with kind = "runner", rank = loop.index + 1 %}{% include "_hot_compact.html" %}{% endwith %}{% endfor %}
+      {# v0.6.2：统一卡片——第 1 名只是字号略大 + 「今日焦点」标签，不再 Lead/Runner/Row 三档
+         （三档在长标题下高度差 8 倍，用户反馈杂乱）。DOM 仍 .item[data-url]，聊天/分类/已读 JS 不变。 #}
+      <div id="hot-list">
+      {% for it in items %}
+        {% set rank = loop.index + (page - 1) * per_page %}
+        {% set lead = (page == 1 and loop.index == 1) %}
+        {% include "_item.html" %}
+      {% endfor %}
       </div>
-      {% endif %}
-      {% for it in items[3:10] %}{% with kind = "row", rank = loop.index + 3 %}{% include "_hot_compact.html" %}{% endwith %}{% endfor %}
-      {% for it in items[10:] %}{% set rank = loop.index + 10 %}{% include "_item.html" %}{% endfor %}
-      {% else %}
-      {% for it in items %}{% set rank = loop.index + (page - 1) * per_page %}{% include "_item.html" %}{% endfor %}
-      {% endif %}
       <div class="pager">
         {% if page > 1 %}<a href="/hot?page={{ page - 1 }}{% if personal %}&personal=1{% endif %}">← 上一页</a>{% endif %}
         <span class="cur">第 {{ page }} / {{ total_pages }} 页 · 配额后共 {{ total }} 条</span>
