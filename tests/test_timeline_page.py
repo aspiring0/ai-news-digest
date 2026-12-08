@@ -90,3 +90,17 @@ def test_page_beyond_last_clamps_to_last_page(client, monkeypatch):
     r = client.get("/timeline?page=99")
     assert r.status_code == 200
     assert "第 2 / 2 页" in r.text
+
+def test_day_cap_truncates_and_reports_hidden(client, monkeypatch):
+    """v0.6.1：单日超过 TIMELINE_DAY_CAP（60）只渲染 60 条，日期头与尾部提示显示隐藏数。"""
+    from app.main import TIMELINE_DAY_CAP
+    now = datetime.now(timezone.utc)
+    many = [{"url": f"https://e.com/{i}", "title": f"T{i}", "source_name": "S",
+             "published_at": now, "fetched_at": now, "score": 60, "hot_score": 50}
+            for i in range(TIMELINE_DAY_CAP + 15)]
+    monkeypatch.setattr("app.main.db.get_timeline_days",
+                        lambda *a, **k: ([("今天 · 12月8日 · 周二", many)], 1))
+    html = client.get("/timeline").text
+    assert html.count('data-url="https://e.com/') == TIMELINE_DAY_CAP
+    assert f"+15 条" in html                      # 日期头：60+15 条
+    assert "当天还有 15 条未展示" in html         # 尾部提示

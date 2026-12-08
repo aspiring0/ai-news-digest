@@ -6,7 +6,7 @@
 <p class="hint">按北京日分组、发布时间倒序，共 {{ total_days }} 天。点日期头折叠当天；点标题或「摘要」查看 AI 解读。</p>
 {# _chips.html 只认扁平的 items：把当页各天的条目拼回一个列表，供来源筛选条统计用 #}
 {% set ns = namespace(flat=[]) %}
-{% for _label, _key, _its in days %}{% set ns.flat = ns.flat + _its %}{% endfor %}
+{% for _label, _key, _its, _hidden in days %}{% set ns.flat = ns.flat + _its %}{% endfor %}
 {% set items = ns.flat %}
 {% if days %}
   {% include "_chips.html" %}
@@ -14,11 +14,12 @@
   <p style="margin:-6px 0 12px"><label class="unread-toggle"><input type="checkbox" id="only-unread"> 只看未读</label></p>
   {% endif %}
   <div id="timeline-list">
-  {% for label, key, its in days %}
+  {% for label, key, its, hidden in days %}
   <section class="day" data-day="{{ key }}" data-day-label="{{ label }}">
-    <button class="day-header" type="button" aria-expanded="true">{{ label }} · {{ its|length }} 条</button>
+    <button class="day-header" type="button" aria-expanded="true">{{ label }} · {{ its|length }}{% if hidden %}+{{ hidden }}{% endif %} 条</button>
     <div class="day-body">
     {% for it in its %}{% include "_item.html" %}{% endfor %}
+    {% if hidden %}<div class="day-more">当天还有 {{ hidden }} 条未展示（每日最多显示 60 条）</div>{% endif %}
     </div>
   </section>
   {% endfor %}

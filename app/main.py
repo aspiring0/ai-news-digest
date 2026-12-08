@@ -33,6 +33,7 @@ STATIC_DIR = os.path.join(BASE_DIR, "..", "static")
 PER_PAGE = 20
 # 时间线分页单位是「北京自然日」而不是条数（一页固定 N 天，条数浮动）
 DAYS_PER_PAGE = 3
+TIMELINE_DAY_CAP = 60  # 单日最多渲染条数（v0.6.1：一页 3 天无上限曾达 626KB）
 LOCAL_TZ = ZoneInfo(os.environ.get("TZ", "Asia/Shanghai"))
 
 
@@ -160,9 +161,14 @@ def timeline(request: Request, page: int = 1):
         days, total_days = db.get_timeline_days(page, DAYS_PER_PAGE)
     # 热度按「整页」分位（spec D4b）：按天分档时 6 条/天的小桶永远进不了 hot
     heat.assign_heat_tier([it for _label, its in days for it in its])
-    # 折叠状态键用 ISO 日期，不用带「今天/昨天」的显示标签
-    days = [(label, _day_key(label, its), its) for label, its in days]
-    for _label, _key, its in days:
+    # 折叠状态键用 ISO 日期，不用带「今天/昨天」的显示标签；每天截到 TIMELINE_DAY_CAP 条，
+    # 多出的只计数（hidden）——一页 3 天无上限时曾达 626KB（~293 卡），单日爆发（arXiv dump +
+    # release 洪峰）会再翻几倍。截断保证页面体积有界，日期分组结构不变。
+    days = [
+        (label, _day_key(label, its), its[:TIMELINE_DAY_CAP], max(0, len(its) - TIMELINE_DAY_CAP))
+        for label, its in days
+    ]
+    for _label, _key, its, _hidden in days:
         _mark_bookmarks(its)
     return templates.TemplateResponse(
         request,
