@@ -39,9 +39,18 @@ def test_load_coerces_non_string_fields(tmp_path):
 def test_default_path_follows_data_dir(tmp_path, monkeypatch):
     """DATA_DIR 是 .env 的数据目录（start.sh/bat 用它映射 DB_PATH），JSON 要跟着走。"""
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    assert free_tiers.default_path() == tmp_path / "free_tiers.json"
     (tmp_path / "free_tiers.json").write_text(json.dumps([{"platform": "X"}]), encoding="utf-8")
+    assert free_tiers.default_path() == tmp_path / "free_tiers.json"
     assert free_tiers.load()[0]["platform"] == "X"      # 默认路径真的读到了 DATA_DIR
+
+
+def test_missing_data_dir_file_falls_back_to_shipped(tmp_path, monkeypatch):
+    """只按 DEPLOY.md 设了 DATA_DIR、目录里没有这份 JSON 的部署，不能静默 0 条卡片。"""
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))       # 空目录：不存在 free_tiers.json
+    assert not (tmp_path / "free_tiers.json").exists()
+    assert free_tiers.default_path() == free_tiers.DEFAULT_PATH
+    out = free_tiers.load()                              # 无参 → 回退仓库自带文件
+    assert len(out) >= 8
 
 
 def test_shipped_json_is_valid():

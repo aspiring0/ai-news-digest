@@ -15,7 +15,7 @@
   {% endif %}
   <div id="timeline-list">
   {% for label, key, its in days %}
-  <section class="day" data-day="{{ key }}">
+  <section class="day" data-day="{{ key }}" data-day-label="{{ label }}">
     <button class="day-header" type="button" aria-expanded="true">{{ label }} · {{ its|length }} 条</button>
     <div class="day-body">
     {% for it in its %}{% include "_item.html" %}{% endfor %}

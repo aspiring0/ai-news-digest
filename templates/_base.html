@@ -579,7 +579,7 @@ function syncDayGroups() {
     if (!its.length) return;
     var visible = its.filter(function (it) { return it.style.display !== "none"; });
     var head = day.querySelector(".day-header");
-    if (head) head.textContent = day.getAttribute("data-day") + " · " + visible.length + " 条";
+    if (head) head.textContent = (day.getAttribute("data-day-label") || day.getAttribute("data-day")) + " · " + visible.length + " 条";
     day.style.display = visible.length ? "" : "none";
   });
 }

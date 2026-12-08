@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from pathlib import Path
 
 
 def test_timeline_renders_day_headers_not_client_heads(client, monkeypatch):
@@ -66,6 +67,21 @@ def test_day_section_key_is_iso_date(client, monkeypatch):
     html = client.get("/timeline").text
     assert 'data-day="2026-12-07"' in html
     assert 'data-day="昨天' not in html
+
+
+def test_day_section_keeps_human_label_for_sync(client, monkeypatch):
+    """syncDayGroups() 重写日期头后仍要显示人话：ISO 给 localStorage，label 给 JS 拼文案。"""
+    its = _day_items(8, [50], 2)          # UTC 12-08 02:00 = 北京 12-08 10:00
+    label = "今天 · 12月8日 · 周二"
+    monkeypatch.setattr("app.main.db.get_timeline_days", lambda *a, **k: ([(label, its)], 1))
+    html = client.get("/timeline").text
+    assert f'data-day="2026-12-08" data-day-label="{label}"' in html
+
+
+def test_base_js_reads_day_label_attribute():
+    """静态锁：JS 消费者必须读新属性（否则模板加了 label 也没人用，回归会静默复发）。"""
+    src = (Path(__file__).resolve().parents[1] / "templates" / "_base.html").read_text(encoding="utf-8")
+    assert 'getAttribute("data-day-label") || day.getAttribute("data-day")' in src
 
 
 def test_page_beyond_last_clamps_to_last_page(client, monkeypatch):

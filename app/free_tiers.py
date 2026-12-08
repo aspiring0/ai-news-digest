@@ -18,15 +18,20 @@ _FIELDS = ("quota", "models", "limits", "url", "verified_at")
 
 
 def default_path() -> Path:
-    """free_tiers.json 的实际位置：`DATA_DIR` 下与 news.db 同目录，未设置则仓库 data/。
+    """free_tiers.json 的实际位置：DATA_DIR 下的同名文件优先；不存在则回退到仓库自带的 data/free_tiers.json。
 
     `DATA_DIR` 是 .env 里的「数据目录」（start.sh / start.bat 用它映射出 DB_PATH）。
-    用户改过数据目录时，这份可手工编辑的 JSON 也要跟着走，否则「备份 data/ 就够」
-    的说法不成立。每次调用都读环境变量（与 db.py 的 import 期读取不同），
+    用户改过数据目录时，这份可手工编辑的 JSON 跟着走，否则「备份 data/ 就够」的说法
+    不成立；但目录里没有这份文件时不能静默变空——按 DEPLOY.md 只设 DATA_DIR 的部署
+    也要看到仓库自带的 8 条。每次调用都读环境变量（与 db.py 的 import 期读取不同），
     这样测试和 `DATA_DIR` 的运行时改动都能生效。
     """
     data_dir = (os.environ.get("DATA_DIR") or "").strip()
-    return Path(data_dir) / "free_tiers.json" if data_dir else DEFAULT_PATH
+    if data_dir:
+        p = Path(data_dir) / "free_tiers.json"
+        if p.exists():
+            return p
+    return DEFAULT_PATH
 
 
 def load(path: str | Path | None = None) -> list[dict]:
