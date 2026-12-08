@@ -2,13 +2,21 @@
 
 只测 DOM 契约，不测像素。Runner/Row 卡片仍是 `.item[data-url][data-title][data-ts]`，
 内部必须有 `a.title` 与 `.star`——分类徽章 JS 与已读追踪 JS 依赖这两个选择器。
+另外锁住聊天 page_context 的选择器：第 1 名是 `<section class="lead" data-url>`
+而不是 `.item`，`_chat_widget.html` 的 `getPageContext` 必须两个都选，否则 rank 1
+丢失、编号整体错位。
 """
 from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
+from html.parser import HTMLParser
+from pathlib import Path
 
 from app.main import PER_PAGE
+
+# 与 _chat_widget.html:getPageContext 的选择器保持同步（静态契约测试会校验）
+_CHAT_SELECTOR = ".lead[data-url], .item[data-url]"
 
 
 def _mk(n):
@@ -16,6 +24,35 @@ def _mk(n):
     return [{"url": f"https://e.com/{i}", "title": f"T{i}", "source_name": "S", "published_at": now,
              "fetched_at": now, "score": 70, "hot_score": 90 - i,
              "_story": {"count": 3, "sources": ["A", "B"], "members": []}} for i in range(n)]
+
+
+class _ChatPageNodes(HTMLParser):
+    """复刻 getPageContext：按文档序收集 `.lead[data-url]` 与 `.item[data-url]`。
+
+    不能只扫 `data-url=` 字符串——Lead 只有 `class="lead"`（刻意不带 `.item`，
+    否则 `.item` 的卡片 padding/border/hover 会破坏 hero 布局），若聊天选择器漏了
+    `.lead`，字符串扫描仍会把 lead 算进第 1 条，从而掩盖 regression。
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.selected = []      # chat 取前 10 条
+        self.lead_urls = []
+        self.item_urls = []
+
+    def handle_starttag(self, tag, attrs):
+        d = dict(attrs)
+        url = d.get("data-url")
+        if not url:
+            return
+        classes = (d.get("class") or "").split()
+        if "lead" in classes:
+            self.lead_urls.append(url)
+        elif "item" in classes:
+            self.item_urls.append(url)
+        else:
+            return
+        self.selected.append(url)
 
 
 def test_first_page_three_tiers(client, monkeypatch):
@@ -46,11 +83,30 @@ def test_badge_rendered(client, monkeypatch):
 
 
 def test_compact_rows_keep_dom_contract(client, monkeypatch):
-    items = _mk(12)
-    monkeypatch.setattr("app.main.db.get_hot_stories", lambda *a, **k: (items, 12))
+    items = _mk(PER_PAGE)
+    monkeypatch.setattr("app.main.db.get_hot_stories", lambda *a, **k: (items, PER_PAGE))
     html = client.get("/hot").text
     assert 'data-title="T4"' in html and 'data-ts=' in html
     assert 'class="star"' in html
-    # 聊天取前 10 个 .item .title，DOM 序必须是名次序
-    order = re.findall(r'data-url="https://e.com/(\d+)"', html)[:10]
-    assert order == [str(i) for i in range(10)]
+
+    # 1) 紧凑档不得带汇总/讨论/屏蔽按钮：只有 items[10:] 的 PER_PAGE-10 张 _item.html 卡有
+    for forbidden in ("sum-btn", "discuss-btn", "block-btn"):
+        assert html.count(f'class="{forbidden}"') == PER_PAGE - 10, forbidden
+
+    # 2) 聊天契约：按 getPageContext 的选择器取前 10 条，DOM 序必须是名次序 0..9
+    parser = _ChatPageNodes()
+    parser.feed(html)
+    assert parser.lead_urls == ["https://e.com/0"], "rank 1 必须是带 data-url 的 .lead"
+    assert parser.selected[:10] == [f"https://e.com/{i}" for i in range(10)]
+    # 第 1 名之后紧接的 .item 是 rank 1（0-based index 1），编号由 chat 按文档序发
+    assert parser.item_urls[:9] == [f"https://e.com/{i}" for i in range(1, 10)]
+    # 兜底：老的“全 data-url 扫描”顺序也仍成立（Lead 在文档最前）
+    assert re.findall(r'data-url="https://e.com/(\d+)"', html)[:10] == [str(i) for i in range(10)]
+
+
+def test_chat_page_context_selector_covers_lead():
+    """静态契约：getPageContext 必须同时选 .lead[data-url] 与 .item[data-url]，
+    标题查找要回退到 .lead-title——否则三档版式下 rank 1 丢失且编号错位。"""
+    src = (Path(__file__).resolve().parents[1] / "templates" / "_chat_widget.html").read_text(encoding="utf-8")
+    assert _CHAT_SELECTOR in src
+    assert ".title, .lead-title" in src
