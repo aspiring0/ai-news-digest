@@ -1,0 +1,22 @@
+{# 热榜紧凑卡（Runner 第 2–3 名 / Row 第 4–10 名）。
+   外壳仍是 .item[data-*]：分类徽章 JS 找 `.item[data-title]`，已读/收藏 JS 找
+   `.item[data-url]`，所以 data-* 属性必须与 _item.html 保持同一套。
+   不放 .sum-btn / .discuss-btn / .block-btn——紧凑档只做「点标题读原文 + 收藏」。 #}
+{% set ts = it.published_at or it.fetched_at or it.bookmarked_at %}
+{% set b = badge(it, now) %}
+{% set bcls = {'爆': 'hot', '新': 'new', '发酵中': 'brewing'}[b] if b else '' %}
+
+{% macro rc_meta(it, b, bcls) -%}
+<span class="rc-meta">{% if it.hot_score is defined %}<span class="score heat-{{ it.heat_tier|default('cool') }}" title="衰减热度分（多源加成后）">{{ "%.1f"|format(it.hot_score) }}</span>{% endif %}{% if b %}<span class="badge-{{ bcls }}">{{ b }}</span>{% endif %}<button class="star" title="收藏/取消" onclick='toggleBookmark({{ it.url|tojson }}, this)'>{{ "已收藏" if it.bookmarked else "收藏" }}</button></span>
+{%- endmacro %}
+
+<div class="item {{ 'hot-row' if kind == 'row' else kind }}" data-source="{{ it.source_name }}" data-url="{{ it.url }}" data-title="{{ it.title }}"{% if ts %} data-ts="{{ ts.isoformat() }}"{% endif %}{% if it.hot_score is defined %} data-hot="{{ '%.2f'|format(it.hot_score) }}"{% endif %}>
+  <div class="row-main">
+    <a class="title" href="{{ it.url if it.url.startswith('http') else '#' }}" target="_blank" rel="noopener">{{ it.title_cn or it.title }}</a>
+    {% if kind == 'row' %}{{ rc_meta(it, b, bcls) }}{% endif %}
+  </div>
+  {% if kind == 'runner' %}
+  {% if it.description_cn %}<div class="rc-desc">{{ it.description_cn }}</div>{% endif %}
+  {{ rc_meta(it, b, bcls) }}
+  {% endif %}
+</div>

@@ -110,16 +110,20 @@ def hot(request: Request, page: int = 1, personal: int = 0):
             }
     # 侧栏「当前热点 TOP10」：客观热榜（不随 personal 画像变），复用故事缓存
     top10, _ = db.get_hot_stories(page=1, per_page=10)
+    # 徽章（爆/新/发酵中）判定基准：整页只取一次 tz-aware 的 UTC now，保证同页口径一致
+    now = datetime.now(timezone.utc)
     return templates.TemplateResponse(
         request,
         "hot.html",
         {
             "items": items, "stats": st, "page": page,
             "total_pages": total_pages, "total": total,
+            "per_page": PER_PAGE,
             "lead_summary": lead_summary,
             "personal": bool(personal),
             "has_profile": profile_mod.load_profile() is not None,
             "top10": top10,
+            "now": now,
         },
     )
 

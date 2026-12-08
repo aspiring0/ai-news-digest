@@ -194,6 +194,9 @@
   .lead-score span{ font-size:10px; letter-spacing:.12em; color:var(--text-3); display:block; }
   .lead-score b{ font-family:var(--mono); font-size:24px; color:var(--text); font-weight:600;
                  font-variant-numeric:tabular-nums; }
+  .lead-rank{ font-family:var(--mono); font-size:12px; color:var(--rank1);
+              letter-spacing:.1em; margin-right:8px; }
+  .lead-meta{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
 
   /* ---- 筛选 chips：中性 pill，激活才出现强调色 ---- */
   .chips{ display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 6px; }
@@ -277,6 +280,30 @@
   .row-why span{ flex-shrink:0; color:var(--text-3); opacity:.8; }
   .item.read a.title{ color:var(--text-2); }
   .item.read .row-desc{ color:var(--text-3); }
+
+  /* ---- 热榜三档版式：Runner 双列 / Row 单行 ---- */
+  .runners{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
+  .item.runner{ margin-bottom:0; }
+  .item.runner a.title{ font-size:16px; }
+  .runner .rc-desc{ margin-top:6px; font-size:13px; color:var(--text-2); line-height:1.5;
+                    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .rc-meta{ display:inline-flex; align-items:center; gap:8px; margin-top:8px; }
+  .item.hot-row{ padding:8px 14px; margin-bottom:6px; }
+  .item.hot-row .row-main{ gap:10px; }
+  .item.hot-row a.title{ font-size:14px; }
+  .hot-row .rc-meta{ display:inline-flex; gap:8px; margin-left:8px; margin-top:0; }
+
+  /* ---- 热榜徽章：爆 / 新 / 发酵中 ---- */
+  .badge-hot,.badge-new,.badge-brewing{ font-size:11px; font-weight:600; padding:1px 6px;
+                                        border-radius:var(--r-s); white-space:nowrap; }
+  .badge-hot{ background:color-mix(in srgb,var(--hot) 14%,transparent); color:var(--hot); }
+  .badge-new{ background:color-mix(in srgb,var(--new) 14%,transparent); color:var(--new); }
+  .badge-brewing{ background:var(--surface-2); color:var(--text-2); }
+
+  /* ---- 热榜算法说明（页底折叠） ---- */
+  .algo-note{ margin-top:20px; font-size:12px; color:var(--text-3); }
+  .algo-note summary{ cursor:pointer; }
+  .algo-note p{ margin:6px 0; max-width:72ch; }
 
   .slim-list .item{ padding:9px 13px 8px; }
   .slim-list .item a.title{ font-size:14px; }
@@ -375,6 +402,9 @@
     .layout{ display:block; }
     .side{ display:none; }
   }
+  @media (max-width:720px){
+    .runners{ grid-template-columns:1fr; }
+  }
   @media (max-width:640px){
     .topbar{ padding:8px 14px; gap:6px; }
     .nav-search{ width:130px; }
@@ -386,6 +416,7 @@
     .row-main{ gap:8px; }
     .item{ padding:11px 12px 9px; }
     .item a.title{ font-size:14.5px; flex-basis:100%; order:5; }
+    .item.hot-row a.title{ flex-basis:auto; order:0; }
     .row-sub{ gap:6px; }
   }
 </style>
