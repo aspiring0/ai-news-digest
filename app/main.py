@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import agent as agent_mod, classifier, db, profile as profile_mod, providers, scheduler, summarizer, updatecheck
+from . import agent as agent_mod, classifier, db, heat, profile as profile_mod, providers, scheduler, summarizer, updatecheck
 from .fetch_all import run_once
 from .logutil import setup_logging
 
@@ -22,6 +22,11 @@ logger = logging.getLogger("ai-news-oss")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "..", "templates"))
+# 热度分档/徽章/推荐理由的 Jinja 注册：模板里用 {{ x|source_color }}、why_text(it)、badge(it, now)。
+# heat 是纯函数模块（无 IO），注册在 env 上供所有模板共用。
+templates.env.filters["source_color"] = heat.source_color
+templates.env.globals["why_text"] = heat.why_text
+templates.env.globals["badge"] = heat.badge
 STATIC_DIR = os.path.join(BASE_DIR, "..", "static")
 
 PER_PAGE = 20
@@ -89,6 +94,8 @@ def hot(request: Request, page: int = 1, personal: int = 0):
     prof = profile_mod.load_profile() if personal else None
     items, total = db.get_hot_stories(page=page, per_page=PER_PAGE, profile=prof)
     items = _mark_bookmarks(items)
+    # 页内分位分档（hot/warm/cool）写回 items，卡片按 heat_tier 渲染胶囊
+    heat.assign_heat_tier(items)
     st = db.stats()
     total_pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)
     # 头条特殊处理（v0.3.7）：top1 有摘要缓存时，lead 区内联中文解释
@@ -121,6 +128,7 @@ def hot(request: Request, page: int = 1, personal: int = 0):
 def timeline(request: Request, page: int = 1):
     page = max(1, page)
     items, total = db.get_timeline(page=page, per_page=PER_PAGE)
+    heat.assign_heat_tier(items)
     total_pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)
     return templates.TemplateResponse(
         request,
@@ -174,6 +182,7 @@ def github_page(request: Request, page: int = 1, min_stars: int = 0, source: str
     min_stars = min_stars if min_stars in (0, 100, 1000, 10000) else 0
     source = source if source in GITHUB_SOURCE_KEYS else ""
     items, total = _github_items(page, PER_PAGE, min_stars, source)
+    heat.assign_heat_tier(items)
     total_pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)
     return templates.TemplateResponse(
         request,
