@@ -1,0 +1,82 @@
+{% extends "_base.html" %}
+{% block title %}Token 羊毛 · AI 资讯聚合{% endblock %}
+{% block nav_active %}free_tokens{% endblock %}
+{% block content %}
+<style>
+  .wool-stat{ font-size:12.5px; color:var(--text-3); margin:2px 0 18px; }
+  .model-table{ width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--border);
+                border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow); font-size:13px; }
+  .model-table th{ text-align:left; font-size:12px; color:var(--muted); font-weight:600;
+                   padding:8px 12px; border-bottom:1px solid var(--border); background:var(--bg); white-space:nowrap; }
+  .model-table td{ padding:8px 12px; border-bottom:1px solid var(--border); vertical-align:top; }
+  .model-table tr:last-child td{ border-bottom:none; }
+  .model-table tr:hover td{ background:var(--bg); }
+  .num{ font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .mono{ font-family:var(--mono); font-size:12.5px; overflow-wrap:anywhere; }
+  .tbl-wrap{ overflow-x:auto; }
+  .tier-list{ display:flex; flex-direction:column; gap:10px; }
+  .tier{ background:var(--surface); border:1px solid var(--border); border-radius:var(--r-m);
+         box-shadow:var(--shadow); padding:12px 16px; }
+  .tier-head{ display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  .tier-head b{ font-size:14.5px; font-weight:700; letter-spacing:-0.01em; }
+  .tier-date{ font-size:11.5px; color:var(--text-3); font-variant-numeric:tabular-nums; }
+  .tier-quota{ margin-top:6px; font-size:13.5px; font-weight:600; }
+  .tier-meta{ margin-top:4px; font-size:12.5px; color:var(--text-2); overflow-wrap:anywhere; }
+  .tier-link{ display:inline-block; margin-top:8px; font-size:12.5px; font-weight:600; }
+  .src-note{ font-size:11.5px; color:var(--muted); margin:4px 0 14px; }
+</style>
+<h1>Token 羊毛</h1>
+<p class="hint">免费 LLM API 额度一览：上半是 OpenRouter 快照里自动筛出的免费模型（每 4 小时随抓取更新），下半是逐个打开官方文档核实过的人工条目。额度随时会变，以官方文档为准。</p>
+<p class="wool-stat">免费模型 {{ auto_models|length }} 个 · {{ platform_count }} 个平台 · 数据源 OpenRouter，每 4h 更新</p>
+
+<h2 class="cat">OpenRouter 免费档</h2>
+{% if auto_models %}
+<div class="tbl-wrap">
+<table class="model-table">
+  <thead>
+    <tr>
+      <th>模型</th>
+      <th>上下文</th>
+      <th>AA 指数</th>
+      <th>上线</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for m in auto_models %}
+    <tr>
+      <td class="mono">{{ m.model_id }}</td>
+      <td class="num">{{ m.ctx_k or '?' }}K</td>
+      <td class="num">{{ m.aa_index if m.aa_index is not none else '—' }}</td>
+      <td class="num">{{ m.created_at[:10] if m.created_at else '—' }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">快照里还没有免费模型——等首轮抓取跑完（或点顶栏「↻ 刷新」）再来。</div>
+{% endif %}
+
+<h2 class="cat">各平台免费额度</h2>
+<p class="src-note">每条都已对照官方文档核实（核实日期见卡片）；额度与模型清单随时可能调整。</p>
+{% if tiers %}
+<div class="tier-list">
+  {% for t in tiers %}
+  <div class="tier">
+    <div class="tier-head">
+      <b>{{ t.platform }}</b>
+      <span class="tier-date">核实于 {{ t.verified_at }}</span>
+    </div>
+    <div class="tier-quota">{{ t.quota }}</div>
+    <div class="tier-meta">模型：{{ t.models }}</div>
+    <div class="tier-meta">限制：{{ t.limits }}</div>
+    {% if t.url.startswith('http') %}
+    <a class="tier-link" href="{{ t.url }}" target="_blank" rel="noopener">[官方文档 ↗]</a>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty">还没有核实过的免费额度——data/free_tiers.json 缺失或为空时这里就是空的。</div>
+{% endif %}
+{% endblock %}

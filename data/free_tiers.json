@@ -1,0 +1,66 @@
+[
+  {
+    "platform": "Cloudflare Workers AI",
+    "quota": "每天 1 万 Neurons 免费",
+    "models": "Llama 3.x、Qwen3、GPT-OSS、Gemma、Mistral 等 40+ 模型",
+    "limits": "额度每天 00:00 UTC 重置；超出需 Workers Paid 计划，部分前沿模型（Kimi、GLM、DeepSeek 等）需绑定付费方式",
+    "url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+    "verified_at": "2026-12-08"
+  },
+  {
+    "platform": "Groq",
+    "quota": "免费计划按模型限流：GPT-OSS 120B 为 30 RPM / 1000 RPD / 20 万 TPD",
+    "models": "GPT-OSS 120B/20B、Qwen3、Llama 等",
+    "limits": "免费额度低于 Developer 计划；限额按组织计，超限返回 429",
+    "url": "https://console.groq.com/docs/rate-limits",
+    "verified_at": "2026-12-08"
+  },
+  {
+    "platform": "OpenRouter（:free 变体）",
+    "quota": "20 请求/分钟；50 请求/天（累计充值低于 $10），累计充值 ≥$10 提升到 1000 请求/天",
+    "models": "各厂商带 :free 后缀的模型（DeepSeek、Qwen、Llama 等）",
+    "limits": "免费额度按账号全局计数（多开小号无效）；账号余额为负时 :free 也会 402",
+    "url": "https://openrouter.ai/docs/api-reference/limits",
+    "verified_at": "2026-12-08"
+  },
+  {
+    "platform": "Cohere（Trial Key）",
+    "quota": "20 请求/分钟、每月 1000 次调用",
+    "models": "Command A、Command R+、Command R、Command R7B 等",
+    "limits": "Trial key 免费但限量；额度不够需换 Production key（付费）或向官方申请 Evaluation key",
+    "url": "https://docs.cohere.com/docs/rate-limits",
+    "verified_at": "2026-12-08"
+  },
+  {
+    "platform": "SambaNova Cloud",
+    "quota": "Free Tier：20 RPM / 20 RPD / 20 万 tokens/天",
+    "models": "gpt-oss-120b、gemma-4-31B-it（均为 Preview 模型）",
+    "limits": "未绑支付方式即 Free Tier；模型是预览版，可能随时下线或调整",
+    "url": "https://docs.sambanova.ai/docs/en/models/rate-limits",
+    "verified_at": "2026-12-08"
+  },
+  {
+    "platform": "阿里云百炼 Model Studio（新加坡）",
+    "quota": "新用户每个模型 100 万 tokens 免费，有效期 90 天",
+    "models": "Qwen3.8-Max/Plus、DeepSeek、Kimi 等（每个模型额度独立）",
+    "limits": "仅新加坡地域有免费额度；额度用完自动转按量付费，建议开 Free Quota Only 到期自动停",
+    "url": "https://www.alibabacloud.com/help/en/model-studio/new-free-quota",
+    "verified_at": "2026-12-08"
+  },
+  {
+    "platform": "硅基流动 SiliconFlow",
+    "quota": "标注「免费」的模型输入/输出均为 0 元",
+    "models": "GLM-Z1-9B-0414、Hunyuan-MT-7B 等（以价格页标注「免费」的模型为准）",
+    "limits": "只有标「免费」的模型不计费，其余按 ¥/M tokens 计费；免费模型清单会变",
+    "url": "https://www.siliconflow.cn/pricing",
+    "verified_at": "2026-12-08"
+  },
+  {
+    "platform": "Cerebras（Free Trial）",
+    "quota": "新账号 $5 试用额度，30 天内有效",
+    "models": "gpt-oss-120b（5 RPM / 3 万 TPM）、Qwen3.8-27B（300 RPM / 15 万 TPM）等",
+    "limits": "无长期免费层：试用额度用尽或过期后需充值（Pay as You Go）",
+    "url": "https://inference-docs.cerebras.ai/support/rate-limits",
+    "verified_at": "2026-12-08"
+  }
+]

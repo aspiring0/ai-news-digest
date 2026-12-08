@@ -14,7 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import agent as agent_mod, classifier, db, heat, profile as profile_mod, providers, radar, scheduler, summarizer, updatecheck
+from . import agent as agent_mod, classifier, db, free_tiers, heat, profile as profile_mod, providers, radar, scheduler, summarizer, updatecheck
 from .fetch_all import run_once
 from .logutil import setup_logging
 
@@ -277,6 +277,29 @@ def models_page(request: Request):
             "unevaluated": lb["unevaluated"],
             "f": f,
             "events": events,
+        },
+    )
+
+
+# ---------------- v0.6：Token 羊毛（免费额度） ----------------
+
+
+@app.get("/free-tokens")
+def free_tokens_page(request: Request):
+    """Token 羊毛：OpenRouter 快照里自动筛出的免费模型 + 人工核实过的各平台免费额度。
+
+    人工条目全部写在 data/free_tiers.json（核实不到的条目不写），
+    load() 对缺失/损坏文件返回空列表——页面照常 200，只是卡片区为空。
+    """
+    tiers = free_tiers.load()
+    auto_models = free_tiers.from_snapshot(db.get_model_snapshot())
+    return templates.TemplateResponse(
+        request,
+        "free_tokens.html",
+        {
+            "tiers": tiers,
+            "auto_models": auto_models,
+            "platform_count": len(tiers),
         },
     )
 
