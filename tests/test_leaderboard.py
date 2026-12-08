@@ -1,0 +1,49 @@
+"""模型榜 leaderboard 纯函数：变体拆分/去重、AA 排序、国产判定。"""
+from datetime import datetime, timezone
+
+from app.radar import leaderboard, CN_VENDORS
+
+
+def _m(i, aa=None, created="2026-12-01T00:00:00+00:00", ow=False):
+    return {"id": i, "name": i.split("/")[-1], "vendor": i.split("/")[0], "page": f"https://openrouter.ai/{i}",
+            "in_per_m": 1.0, "out_per_m": 2.0, "ctx_k": 128, "is_free": 0, "open_weights": ow,
+            "aa_index": aa, "created_at": created, "first_seen": None}
+
+
+def test_cn_vendors_exact():
+    assert CN_VENDORS == {"qwen", "z-ai", "deepseek", "moonshotai", "minimax", "tencent", "inclusionai", "xiaomi"}
+
+
+def test_ranked_sorts_by_aa_and_dedups_variants():
+    out = leaderboard([
+        _m("a/x:batch", 60), _m("a/x", 60), _m("a/x:free", 60), _m("b/y", 65), _m("c/z", 55),
+    ])
+    ids = [m["id"] for m in out["ranked"]]
+    assert ids == ["b/y", "a/x", "c/z"]              # batch 剔除；同 base 留无后缀
+
+
+def test_dedup_prefers_free_over_tee():
+    out = leaderboard([_m("a/x:tee", 50), _m("a/x:free", 50)])
+    assert [m["id"] for m in out["ranked"]] == ["a/x:free"]
+
+
+def test_unevaluated_sorted_by_created_desc_none_last():
+    out = leaderboard([
+        _m("a/old", None, "2026-01-01T00:00:00+00:00"),
+        _m("b/new", None, "2026-12-01T00:00:00+00:00"),
+        _m("c/nd", None, None),
+    ])
+    ids = [m["id"] for m in out["unevaluated"]]
+    assert ids == ["b/new", "a/old", "c/nd"]
+    assert out["unevaluated"][0]["created_dt"].tzinfo is not None
+
+
+def test_is_cn_rules():
+    out = leaderboard([_m("qwen/q", 60), _m("~qwen/q", 60), _m("openai/o", 60)])
+    by = {m["id"]: m["is_cn"] for m in out["ranked"]}
+    assert by["qwen/q"] is True and by["~qwen/q"] is False and by["openai/o"] is False
+
+
+def test_unknown_suffix_is_not_treated_as_variant():
+    out = leaderboard([_m("weird/model:something", 60)])
+    assert out["ranked"][0]["variant"] == "" and out["ranked"][0]["base_id"] == "weird/model:something"

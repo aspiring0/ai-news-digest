@@ -29,6 +29,14 @@ SOURCE_NAME = "模型雷达"
 API_URL = "https://openrouter.ai/api/v1/models"
 SCORE_CLASS = "radar"
 
+# 模型榜：国产厂商（vendor 取 model id 的 "/" 前段；带 "~" 前缀的是聚合/镜像条目，不算国产）
+CN_VENDORS = frozenset(
+    {"qwen", "z-ai", "deepseek", "moonshotai", "minimax", "tencent", "inclusionai", "xiaomi"}
+)
+# 变体后缀白名单（OpenRouter 实测仅这三种）与去重优先级：值越小越优先
+_VARIANT_SUFFIXES = (":batch", ":free", ":tee")
+_VARIANT_PRIORITY = {"": 0, ":free": 1, ":tee": 2}
+
 NEW_MODEL_DAYS = 3          # 首跑回溯窗口 & 首见判定的"新模型"上限
 PRICE_CHANGE_PCT = 20.0     # 价格变化 ≥20% 才值得一条事件
 MAX_EVENTS_PER_RUN = 25     # 单轮事件上限（防 API 结构变化导致刷屏）
@@ -252,3 +260,50 @@ def run() -> dict:
 
     detail = f"{len(events)} 个新事件" if events else "观测中，无新事件"
     return {"ok": True, "fetched": len(current), "detail": detail, "at": now.isoformat()}
+
+
+# ---------------- 模型榜（/models 页面用的纯函数） ----------------
+
+
+def _split_variant(mid: str) -> tuple[str, str]:
+    """模型 id → (base_id, variant)；variant 为白名单后缀之一，否则为空串。"""
+    for suffix in _VARIANT_SUFFIXES:
+        if mid.endswith(suffix):
+            return mid[: -len(suffix)], suffix
+    return mid, ""
+
+
+def leaderboard(models: list[dict]) -> dict:
+    """模型榜数据：已评测的按 AA 分降序，未评测的按上线时间倒序。
+
+    返回 {"ranked": [...], "unevaluated": [...]}，每项是模型 dict 的副本，
+    追加 base_id / variant / is_cn / created_dt 四个字段（不改入参）。
+    同一 base_id 的多个变体只留一个（优先无后缀 > :free > :tee），
+    :batch 变体与基础模型同价同规格，直接丢弃。纯函数：无 IO、无副作用。
+    """
+    by_base: dict[str, dict] = {}
+    for m in models or []:
+        base_id, variant = _split_variant(m["id"])
+        if variant == ":batch":
+            continue
+        vendor = m.get("vendor") or ""
+        item = {
+            **m,
+            "base_id": base_id,
+            "variant": variant,
+            "is_cn": not vendor.startswith("~") and vendor.lstrip("~") in CN_VENDORS,
+            "created_dt": db._parse(m.get("created_at")),
+        }
+        kept = by_base.get(base_id)
+        if kept is None or _VARIANT_PRIORITY[variant] < _VARIANT_PRIORITY[kept["variant"]]:
+            by_base[base_id] = item
+
+    items = list(by_base.values())
+    ranked = [m for m in items if m["aa_index"] is not None]
+    unevaluated = [m for m in items if m["aa_index"] is None]
+    ranked.sort(key=lambda m: (-m["aa_index"], m["name"]))
+    # created_dt 为 None 的排最后（无上线时间的排在有效时间之后）
+    unevaluated.sort(
+        key=lambda m: (m["created_dt"] is None, -(m["created_dt"].timestamp() if m["created_dt"] else 0))
+    )
+    return {"ranked": ranked, "unevaluated": unevaluated}
