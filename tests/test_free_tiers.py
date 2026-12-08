@@ -25,6 +25,25 @@ def test_load_malformed_json_returns_empty(tmp_path):
     assert free_tiers.load(p) == []
 
 
+def test_load_coerces_non_string_fields(tmp_path):
+    """手改 JSON 写错类型（url: 123）不能让页面模板 startswith 崩掉：一律降级成哨兵。"""
+    p = tmp_path / "f.json"
+    p.write_text(json.dumps([{"platform": "X", "url": 123, "quota": None,
+                              "models": "   ", "limits": ["a"], "verified_at": 20261208}]),
+                 encoding="utf-8")
+    out = free_tiers.load(p)
+    assert out == [{"platform": "X", "quota": "未标注", "models": "未标注", "limits": "未标注",
+                    "url": "未标注", "verified_at": "未标注"}]
+
+
+def test_default_path_follows_data_dir(tmp_path, monkeypatch):
+    """DATA_DIR 是 .env 的数据目录（start.sh/bat 用它映射 DB_PATH），JSON 要跟着走。"""
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    assert free_tiers.default_path() == tmp_path / "free_tiers.json"
+    (tmp_path / "free_tiers.json").write_text(json.dumps([{"platform": "X"}]), encoding="utf-8")
+    assert free_tiers.load()[0]["platform"] == "X"      # 默认路径真的读到了 DATA_DIR
+
+
 def test_shipped_json_is_valid():
     out = free_tiers.load()                    # 默认路径
     assert len(out) >= 8

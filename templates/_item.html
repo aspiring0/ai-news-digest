@@ -6,7 +6,7 @@
     {% if it.processing_status == "pending" %}<span class="story-badge" title="中文整理中：英文标题待翻译，完成后自动更新">整理中</span>{% endif %}
     {% if it._story is defined and it._story.count > 1 %}<span class="story-badge" title="{{ it._story.sources|join(' / ') }}">{{ it._story.count }} 源报道</span>{% endif %}
     <span class="spacer"></span>
-    {% if it.hot_score is defined %}<span class="score heat-{{ it.heat_tier|default('cool') }}" title="{{ '故事热度（多源加成后）' if it._story is defined and it._story.count > 1 else '衰减热度分' }}">{{ "%.1f"|format(it.hot_score) }}</span>{% endif %}
+    {% if it.hot_score is defined %}<span class="score heat-{{ it.heat_tier|default('cool') }}" title="热度 {{ '%.1f'|format(it.hot_score) }} · 按页内分位分档{{ '（多源加成后）' if it._story is defined and it._story.count > 1 else '' }}">{{ "%.1f"|format(it.hot_score) }}</span>{% endif %}
   </div>
   <div class="row-main">
     {% if rank is defined %}<span class="rank {{ 'r%d'|format(rank) if rank <= 3 else 'dim' }}" title="第 {{ rank }} 名">{{ rank }}</span>{% endif %}

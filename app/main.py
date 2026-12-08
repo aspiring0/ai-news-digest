@@ -265,6 +265,9 @@ def models_page(request: Request):
     snap = [{**r, "id": r["model_id"]} for r in snap_raw]
     lb = radar.leaderboard(snap)
     ranked = lb["ranked"]
+    # 名次是「全量 AA 排名」，必须在筛选前固定：否则 ?f=cn 的第一行会把第 2 名显示成 1
+    for i, m in enumerate(ranked):
+        m["rank"] = i + 1
     if f == "cn":
         ranked = [m for m in ranked if m["is_cn"]]
     elif f == "ow":
@@ -311,7 +314,7 @@ def models_page(request: Request):
 def free_tokens_page(request: Request):
     """Token 羊毛：OpenRouter 快照里自动筛出的免费模型 + 人工核实过的各平台免费额度。
 
-    人工条目全部写在 data/free_tiers.json（核实不到的条目不写），
+    人工条目全部写在 DATA_DIR/free_tiers.json（默认 data/；核实不到的条目不写），
     load() 对缺失/损坏文件返回空列表——页面照常 200，只是卡片区为空。
     """
     tiers = free_tiers.load()

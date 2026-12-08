@@ -35,6 +35,15 @@ def test_unknown_filter_falls_back_to_all(client, monkeypatch):
     assert "openai/o" in client.get("/models?f=zzz").text
 
 
+def test_filter_keeps_global_aa_rank(client, monkeypatch):
+    """`#` 是「全量 AA 名次」，在筛选之前固定：f=cn 的第一行不能显示成 1。"""
+    _snap(monkeypatch, [_m("openai/o", 65, ow=True), _m("qwen/q", 60)])
+    html = client.get("/models?f=cn").text
+    row = re.search(r'data-id="qwen/q".*?</tr>', html, re.S).group(0)
+    assert '<td class="num">2</td>' in row, "国产筛选下 qwen 的全量名次是 2"
+    assert '<td class="num">1</td>' not in row
+
+
 def test_old_free_table_gone(client, monkeypatch):
     _snap(monkeypatch, [_m("openai/o", 65)])
     assert "免费模型榜" not in client.get("/models").text

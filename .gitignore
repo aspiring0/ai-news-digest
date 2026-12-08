@@ -13,10 +13,8 @@ dist/
 *.spec
 .exe_test/
 
-# ÔËÎ¬ÁÙÊ±²úÎïÓëÃÜÔ¿µ¼³ö
+# è¿ç»´ä¸´æ—¶äº§ç‰©ä¸å¯†é’¥å¯¼å‡º
 providers.json
 page_*.html
 deploy_ai-news.tar.gz
-.superpowers/
-
 .superpowers/
