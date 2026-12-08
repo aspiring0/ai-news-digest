@@ -8,6 +8,7 @@ import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from .classifier import classify
 from .scorer import hot_score
@@ -16,6 +17,10 @@ logger = logging.getLogger("ai-news-oss")  # 与其他模块同名 logger，统�
 
 DB_PATH = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "..", "data", "news.db"))
 RETENTION_DAYS = 14
+
+# 本地时区（与 main.py 同表达式）。此处自行定义而非 import main：main 依赖 db，
+# 反向 import 会成环。
+LOCAL_TZ = ZoneInfo(os.environ.get("TZ", "Asia/Shanghai"))
 
 # 数据版本：入库/清理时 +1，用于热榜缓存失效
 _data_version = 0
@@ -522,6 +527,47 @@ def get_timeline(page: int = 1, per_page: int = 20) -> tuple[list[dict], int]:
     total = len(items)
     start = (page - 1) * per_page
     return items[start:start + per_page], total
+
+
+_WEEKDAYS = "周一周二周三周四周五周六周日"
+
+
+def _day_label(day, today) -> str:
+    """北京日 → 展示标签：今天/昨天带前缀，其余只有「N月N日 · 周X」。"""
+    weekday = _WEEKDAYS[day.weekday() * 2:day.weekday() * 2 + 2]
+    base = f"{day.month}月{day.day}日 · {weekday}"
+    if day == today:
+        return f"今天 · {base}"
+    if day == today - timedelta(days=1):
+        return f"昨天 · {base}"
+    return base
+
+
+def get_timeline_days(
+    page: int = 1, days_per_page: int = 3
+) -> tuple[list[tuple[str, list[dict]]], int]:
+    """时间线按北京日分桶，再按「天」分页。
+
+    与 `get_timeline` 同一份取数与过滤（全量 → 屏蔽过滤 → 发布时间倒序），
+    区别只在分页单位是北京自然日而非条数：返回 ([(日标签, 当天条目), ...],
+    总天数)。整天被屏蔽的日期不产生桶，也不计入总天数。
+    """
+    with _connect() as conn:
+        rows = conn.execute("SELECT * FROM news_items").fetchall()
+    items = _filter_blocked([_row_to_dict(r) for r in rows])
+    items.sort(key=lambda x: x["published_at"] or x["fetched_at"], reverse=True)
+    # 条目已降序，dict 保持插入顺序，故桶天然按日期降序
+    buckets: dict = {}
+    for it in items:
+        day = (it["published_at"] or it["fetched_at"]).astimezone(LOCAL_TZ).date()
+        buckets.setdefault(day, []).append(it)
+    total_days = len(buckets)
+    start = (page - 1) * days_per_page
+    today = datetime.now(LOCAL_TZ).date()
+    return [
+        (_day_label(day, today), its)
+        for day, its in list(buckets.items())[start:start + days_per_page]
+    ], total_days
 
 
 def stats() -> dict:
