@@ -38,10 +38,12 @@ def test_badge_priority_and_rules():
     assert badge(brewing, now) == "发酵中"
     assert badge({"heat_tier": "hot", "published_at": now - timedelta(days=3)}, now) is None  # hot 但单源
 
-def test_why_text_branches():
+def test_why_text_multi_source_only():
+    """v0.6.1：推荐理由仅多源（≥2 家）时给出；单源即使有描述也不重复显示。"""
     assert why_text({"_story": {"count": 5}, "source_name": "IT之家"}) == "5 家报道 · IT之家"
-    assert why_text({"description_cn": "一句话描述。第二句。" * 3}) .startswith("一句话描述。")
-    assert len(why_text({"description_cn": "很" * 100})) <= 40
+    assert why_text({"_story": {"count": 2}}) == "2 家报道"            # 无来源名也不崩
+    assert why_text({"_story": {"count": 1}, "description_cn": "描述首句。"}) is None
+    assert why_text({"description_cn": "一句话描述。第二句。" * 3}) is None   # 旧的描述退化分支已删
     assert why_text({"url": "x"}) is None
 
 def test_source_color_stable_and_in_range():

@@ -18,10 +18,6 @@ TIER_WARM_RATIO = 0.3
 TIER_MIN_ITEMS = 10
 # 「新」的时效窗口（小时）
 FRESH_HOURS = 12.0
-# 推荐理由（首句）硬截断字数
-WHY_MAX_CHARS = 40
-
-_SENTENCE_ENDS = "。！？"
 
 
 def assign_heat_tier(items: list[dict]) -> list[dict]:
@@ -79,21 +75,18 @@ def badge(it: dict, now: datetime) -> str | None:
 
 
 def why_text(it: dict) -> str | None:
-    """推荐理由：多源计数 > 中文描述首句 > None（无素材就不编）。"""
+    """推荐理由：仅多源报道（≥2 家）时给出，单源返回 None。
+
+    v0.6.1：去掉「单源退化成描述首句」的分支——卡片下方已有完整 row-desc，
+    再把首句复制一遍是噪音（时间线 ~290 条全是重复行）。多源报道本身是
+    信息（"5 家报道" 说明事件重要性），单源没有可说的就不说。
+    """
     story = it.get("_story") or {}
     count = story.get("count") or 0
-    if count >= 2:
-        name = (it.get("source_name") or "").strip()
-        return f"{count} 家报道 · {name}" if name else f"{count} 家报道"
-
-    desc = (it.get("description_cn") or "").strip()
-    if not desc:
+    if count < 2:
         return None
-    for i, ch in enumerate(desc):
-        if ch in _SENTENCE_ENDS:
-            desc = desc[: i + 1]
-            break
-    return desc[:WHY_MAX_CHARS]
+    name = (it.get("source_name") or "").strip()
+    return f"{count} 家报道 · {name}" if name else f"{count} 家报道"
 
 
 def source_color(name: str) -> str:
