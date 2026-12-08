@@ -112,7 +112,7 @@ Expected: FAIL `ModuleNotFoundError: No module named 'app.heat'`
 
 - [ ] **Step 3: 实现 `app/heat.py`**
 
-`assign_heat_tier`：收集有 `hot_score` 的条目按分降序；n < 10 → 全 warm；否则 rank < ceil(n×0.1) → hot，rank < ceil(n×0.3) → warm，其余 cool。`badge`：`爆` = tier hot 且 `_story.count ≥ 2`；`新` = `published_at` 距 now ≤ 12h（`published_at` 为 None 跳过）；`发酵中` = `_story.count ≥ 2`。`why_text`：有 `_story.count ≥ 2` → `"{count} 家报道 · {source_name}"`；否则 `description_cn` 取首句（到第一个 `。！？` 或 40 字截断）；否则 None。`source_color`：`hashlib.md5(name.encode()).digest()[0]` 映射到 0–359（用 `* 360 // 256`），返回 `f"hsl({h} 40% 50%)"`——不用内置 `hash()`（跨进程随机）。
+`assign_heat_tier`：收集有 `hot_score` 的条目按分降序；n < 10 → 全 warm；否则 hot_cut = ceil(n×0.1)，warm_cut = max(ceil(n×0.3), min(n, 10))（前 10 名至少 warm，cool 仅在 n>10 时出现——这样 n=100 仍是精确 10/20/70 分位，n=10 不会出现大半冷灰）；rank < hot_cut → hot，rank < warm_cut → warm，其余 cool。`badge`：`爆` = tier hot 且 `_story.count ≥ 2`；`新` = `published_at` 距 now ≤ 12h（`published_at` 为 None 跳过）；`发酵中` = `_story.count ≥ 2`。`why_text`：有 `_story.count ≥ 2` → `"{count} 家报道 · {source_name}"`；否则 `description_cn` 取首句（到第一个 `。！？` 或 40 字截断）；否则 None。`source_color`：`hashlib.md5(name.encode()).digest()[0]` 映射到 0–359（用 `* 360 // 256`），返回 `f"hsl({h} 40% 50%)"`——不用内置 `hash()`（跨进程随机）。
 
 - [ ] **Step 4: 跑测试确认通过**
 
@@ -139,6 +139,8 @@ git commit -m "feat(heat): 页内分位热度分档、徽章、推荐理由纯�
   - 返回 `(days, total_days)`；`days` 每项是 `(day_label, items)`，`items` 按 `published_at or fetched_at` 降序
   - `day_label` 形如 `"今天 · 12月8日 · 周一"` / `"昨天 · 12月7日 · 周日"` / `"12月5日 · 周五"`，按 `main.LOCAL_TZ`（Asia/Shanghai）取日，weekday 用 `周一周二周三周四周五周六周日`
   - 空 list 表示无更多天
+
+> **勘误（执行时发现）**：下方 Step 1 的测试 fixture 有两处缺陷，已由 Task 2 实现者修正、controller 裁定接受：(a) 写死 `12月8日`/`12月7日` 断言无前缀，但 2026-12-08 正是执行当天，按规则必输出「今天/昨天」前缀——固定标签断言改用过去日期（11/1–11/11），今天/昨天用相对 `now`/`now-24h` 覆盖；(b) `p1` 三天各 1 条应为 3 条，不是 7 条。实际落地的测试见 `tests/test_timeline_days.py`，语义与本 Interfaces 块一致。
 
 - [ ] **Step 1: 写失败测试**
 
