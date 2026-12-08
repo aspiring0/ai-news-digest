@@ -35,3 +35,42 @@ def test_day_header_count_and_items_inside_body(client, monkeypatch):
     html = client.get("/timeline").text
     assert "12月8日 · 周二 · 1 条" in html
     assert html.index('class="day-body"') < html.index('data-url="https://e.com/1"')
+
+
+def _day_items(day, scores, hour):
+    """某一天的条目：timezone-aware 发布时间（北京日与 UTC 日可能不同，故显式给 hour）。"""
+    return [{"url": f"https://e.com/{day}/{s}", "title": f"T{day}-{s}", "source_name": "S",
+             "published_at": datetime(2026, 12, day, hour, 0, tzinfo=timezone.utc),
+             "fetched_at": datetime(2026, 12, day, hour, 0, tzinfo=timezone.utc),
+             "score": 60, "hot_score": s} for s in scores]
+
+
+def test_heat_tier_is_per_page_not_per_day(client, monkeypatch):
+    """分档口径是「整页」而不是「每天」：2 天 × 6 条 = 12 条 > TIER_MIN_ITEMS。
+
+    按页算 → top 10% of 12 = 2 条 hot（heat-hot 必须出现）；
+    按天算 → 每天只有 6 条 < 10，全部 warm，页面上一个 heat-hot 都没有。
+    """
+    days = [("今天 · 12月8日 · 周二", _day_items(8, [90, 88, 86, 84, 82, 80], 3)),
+            ("昨天 · 12月7日 · 周一", _day_items(7, [78, 76, 74, 72, 70, 68], 3))]
+    monkeypatch.setattr("app.main.db.get_timeline_days", lambda *a, **k: (days, 2))
+    html = client.get("/timeline").text
+    # 数 class 而不是裸字符串：_base.html 的 CSS 里也有 .score.heat-hot
+    assert html.count('class="score heat-hot"') == 2
+
+
+def test_day_section_key_is_iso_date(client, monkeypatch):
+    """折叠状态按 ISO 日期存：显示标签里有「今天/昨天」，不能当 localStorage 键。"""
+    its = _day_items(7, [50], 2)          # UTC 12-07 02:00 = 北京 12-07 10:00
+    monkeypatch.setattr("app.main.db.get_timeline_days", lambda *a, **k: ([("昨天 · 12月7日 · 周一", its)], 1))
+    html = client.get("/timeline").text
+    assert 'data-day="2026-12-07"' in html
+    assert 'data-day="昨天' not in html
+
+
+def test_page_beyond_last_clamps_to_last_page(client, monkeypatch):
+    """?page=99 越界不能渲染成空页：夹到末页（4 天 / 每页 3 天 = 2 页）。"""
+    monkeypatch.setattr("app.main.db.get_timeline_days", lambda *a, **k: ([], 4))
+    r = client.get("/timeline?page=99")
+    assert r.status_code == 200
+    assert "第 2 / 2 页" in r.text

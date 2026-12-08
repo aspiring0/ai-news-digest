@@ -45,6 +45,23 @@ def _mark_bookmarks(items: list[dict]) -> list[dict]:
     return items
 
 
+def _day_key(label: str, items: list[dict]) -> str:
+    """日期头的折叠状态键：ISO 日期（YYYY-MM-DD），不是显示标签。
+
+    显示标签里有「今天/昨天」，隔天就漂移——用它当 localStorage 键会让折叠状态
+    在第二天错位。优先取当天首条的北京时间日期（跨 UTC 日界/跨年都正确），
+    条目全无时间时才退回标签里的「X月Y日」+ 当前北京年。
+    """
+    for it in items:
+        ts = it.get("published_at") or it.get("fetched_at")
+        if ts is not None:
+            return ts.astimezone(LOCAL_TZ).date().isoformat()
+    m = re.search(r"(\d{1,2})月(\d{1,2})日", label or "")
+    if m:
+        return f"{datetime.now(LOCAL_TZ).year:04d}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
+    return label or ""      # 兜底：标签本身就唯一时至少还能记住
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # 启动时建表；首抓放后台线程（30 个源顺序抓最坏数分钟，不能阻塞服务就绪——
@@ -136,11 +153,17 @@ def timeline(request: Request, page: int = 1):
     """时间线：服务端按北京日分桶，一页 = DAYS_PER_PAGE 天（日期头即分页边界）。"""
     page = max(1, page)
     days, total_days = db.get_timeline_days(page, DAYS_PER_PAGE)
-    # 热度和收藏按「天」分别算：日期头内的胶囊/头像/收藏按钮都以当天为口径
-    for _label, its in days:
-        _mark_bookmarks(its)
-        heat.assign_heat_tier(its)
     total_pages = max(1, ceil(total_days / DAYS_PER_PAGE))
+    if page > total_pages:
+        # 越界页码夹到末页并重取：只改 page 会让末页渲染成「暂无数据」
+        page = total_pages
+        days, total_days = db.get_timeline_days(page, DAYS_PER_PAGE)
+    # 热度按「整页」分位（spec D4b）：按天分档时 6 条/天的小桶永远进不了 hot
+    heat.assign_heat_tier([it for _label, its in days for it in its])
+    # 折叠状态键用 ISO 日期，不用带「今天/昨天」的显示标签
+    days = [(label, _day_key(label, its), its) for label, its in days]
+    for _label, _key, its in days:
+        _mark_bookmarks(its)
     return templates.TemplateResponse(
         request,
         "timeline.html",
