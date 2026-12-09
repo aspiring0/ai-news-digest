@@ -30,7 +30,7 @@ AIHOT 的"品味"全部在 `industry/prompts/*.md`（32 个 Markdown，MIT），
 **反目标**
 - 评分结果不可信：zod `.catch()` 语义翻译错导致静默吞错
 - 中文乱码：`json.dumps` 默认 `ensure_ascii=True`
-- GLM 账单失控：无每日调用上限，或上限算错导致永远追不上积压
+- GLM 账单失控：用户选不设限，但必须有环境变量开关可随时刹车
 - 拖慢抓取：流水线跑在 `run_once` 里占住调度线程
 
 ## 3. 约束
@@ -152,13 +152,10 @@ scheduler.add_job(editorial_runner.tick, "interval", minutes=10, max_instances=1
 ```
 
 `tick()`：
-- 每轮 `limit=20` 条（有门槛源优先，按 fetched_at DESC）
-- 日上限 `EDITORIAL_DAILY_CAP`：存 `meta.editorial_calls_today` + `editorial_calls_date`，每次 LLM 调用 +1，超限本轮跳过。**初值 1500**（见下账）
+- 每轮 `limit=30` 条（有门槛源优先，按 fetched_at DESC）
 - 24h 窗口：只处理 `fetched_at ≥ now-24h`，超窗标 `prefilter='SKIP'`（不是 NULL，否则每轮重挑）
-
-**账**：单轮 293 条，其中无门槛源（GitHub/arXiv/雷达）约 100 条 × 2 次 = 200；有门槛源约 190 条 × 5 次 = 950。一轮 ≈ 1150 次。日 cap 1500 够一轮半，4 小时一轮抓取 → 日均 ~6000 条新量远超 cap。
-
-**所以 cap 是硬约束，不是保险**。决定：**有门槛源按 fetched_at DESC 处理，处理不完的标 SKIP，永不回头**（AIHOT 的 24h 窗口同理）。用户可在 `.env` 调 `EDITORIAL_DAILY_CAP`。第一期先跑一周看实际消耗，再定是否提 cap 或砍源。
+- **日上限：用户决定不设限**（2026-12-09）。`EDITORIAL_DAILY_CAP` 环境变量保留，默认 `0 = 不限`；设为正数即启用。保留开关是为了账单异常时能立刻刹车，不是默认行为。
+- 预期日均调用 ~7000（单轮 1150 × 6 轮）。每轮 30 条 × 10 分钟间隔 → 日处理能力 4320 条，**足够追平**日均 ~1800 条新量（293 条/轮 × 6 轮）。
 
 ### 5.6 热度（app/hot_v2.py）
 
