@@ -671,6 +671,13 @@ def api_refetch():
     return {"ok": True, "added": total.get("added", 0), "skipped": total.get("skipped", 0)}
 
 
+@app.post("/api/editorial/tick")
+def api_editorial_tick():
+    """手动跑一轮编辑流水线（同步，30 条 × ~5 次 LLM，可能几分钟）。部署后冒烟用。"""
+    from .editorial import runner as editorial_runner
+    return {"ok": True, **editorial_runner.tick()}
+
+
 @app.get("/api/stats", include_in_schema=False)
 def api_stats():
     return db.stats()
