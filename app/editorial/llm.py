@@ -29,8 +29,9 @@ logger = logging.getLogger("ai-news-oss")
 # 本地时区（与 db.py 一致；不从 db import 是为了避免与 db 的常量耦合）
 LOCAL_TZ = ZoneInfo("Asia/Shanghai")
 
-# 剥 markdown 围栏：```json\n{...}\n``` / ```\n{...}\n``` / 裸 {...}
-_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?|```\s*$")
+# 剥 markdown 围栏：```json\n{...}\n``` / ```JSON\n{...}\n``` / ```\n{...}\n``` / 裸 {...}
+# IGNORECASE：GLM 会吐大写 JSON，与 summarizer 里 .lower() 的判断等价
+_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?|```\s*$", re.IGNORECASE)
 
 # 内容审核拒绝的两种标记（GLM 错误码 1301 / OpenAI 系 content_filter）
 _REFUSE_MARKERS = ("1301", "content_filter")
@@ -73,10 +74,18 @@ def _today_str() -> str:
 
 
 def _calls_today() -> int:
-    """今天已发起的调用数（meta 缺失/脏值都按 0 处理）。"""
+    """今天已发起的调用数。
+
+    日期不是今天一律返回 0：T7 的 cap 检查只读本函数（`_count_call` 的日切归零
+    发生在「真的发出一次请求之后」），若这里忽略日期，跨天后第一次 tick 会读到昨天
+    的满额计数直接 break，流水线永久停摆。
+    meta 未初始化/锁住/脏值都按 0 处理——tick 不能因此挂掉。
+    """
     try:
+        if db.get_meta(_CALLS_DATE_KEY) != _today_str():
+            return 0
         return int(db.get_meta(_CALLS_KEY) or "0")
-    except (TypeError, ValueError):
+    except Exception:  # noqa: BLE001 - 计数是旁路：sqlite3 未建表/加锁都当 0
         return 0
 
 
