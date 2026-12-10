@@ -94,5 +94,8 @@ def clean_db():
         conn.execute("DELETE FROM custom_sources")
         conn.execute("DELETE FROM bookmarks")        # toggle 语义对初始状态敏感，必须清
         conn.execute("DELETE FROM chat_messages")    # Agent 会话测试隔离
+        # v0.7：T3 的 llm 测试会把 editorial_calls_* 留在共享 meta 里，
+        # 不清会让 T7 的日上限测试在第一次 tick 就 break
+        conn.execute("DELETE FROM meta WHERE key LIKE 'editorial_calls%'")
     db._hot_cache["key"] = None  # 跨测试缓存隔离
     return db

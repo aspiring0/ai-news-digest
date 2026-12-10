@@ -47,6 +47,25 @@ def _connect():
         conn.close()
 
 
+# v0.7：AIHOT 编辑流水线结果列。init_db 按此列表补列；_row_to_dict 按此输出键。
+# prefilter: PASS / BLOCK / UNKNOWN / SKIP（无门槛源）/ NULL（未处理）
+# score_a/b: 两次独立评分 0–100；attention: floor((a+b)/2)；selected: 1 = 精选
+# category: structure 的 6 类 key；tags: JSON 数组 ≤6；title_zh/summary_zh: summarize 输出
+_EDITORIAL_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("prefilter", "TEXT"),
+    ("score_a", "INTEGER"),
+    ("score_b", "INTEGER"),
+    ("attention", "INTEGER"),
+    ("selected", "INTEGER"),
+    ("category", "TEXT"),
+    ("tags", "TEXT"),
+    ("title_zh", "TEXT"),
+    ("summary_zh", "TEXT"),
+    ("analyzed_at", "TEXT"),
+    ("analysis_error", "TEXT"),
+)
+
+
 def init_db() -> None:
     """建表（不存在则建）。"""
     with _connect() as conn:
@@ -82,6 +101,10 @@ def init_db() -> None:
             conn.execute("ALTER TABLE news_items ADD COLUMN forks INTEGER")
         if "language" not in cols:
             conn.execute("ALTER TABLE news_items ADD COLUMN language TEXT")
+        # v0.7：AIHOT 编辑流水线结果（预筛/评分/精选/分类/标签/中文标题摘要），存量库补列
+        for col, typ in _EDITORIAL_COLUMNS:
+            if col not in cols:
+                conn.execute(f"ALTER TABLE news_items ADD COLUMN {col} {typ}")
         # v0.3：键值 meta 表（健康检查记录上次抓取时间等）
         conn.execute(
             """
@@ -341,11 +364,15 @@ def _row_to_dict(row: sqlite3.Row) -> dict:
     fetched = _parse(row["fetched_at"]) or datetime.now(timezone.utc)
     score = float(row["score"])
     keys = row.keys()
-    title_cn = row["title_cn"] if "title_cn" in keys else None
+    # v0.7：title_zh（AIHOT summarize 输出）是展示唯一真源，title_cn 降级为读时别名
+    # （spec §5.8）。合并必须发生在下面的 processing_status 判断之前。
+    title_zh = row["title_zh"] if "title_zh" in keys else None
+    title_cn = title_zh or (row["title_cn"] if "title_cn" in keys else None)
     out = {
         "url": row["url"],
         "title": row["title"],
         "title_cn": title_cn,
+        "title_zh": title_zh,
         "description_cn": row["description_cn"] if "description_cn" in keys else None,
         "source_name": row["source_name"],
         "published_at": published,
@@ -357,6 +384,18 @@ def _row_to_dict(row: sqlite3.Row) -> dict:
         "language": row["language"] if "language" in keys else None,
         "hot_score": round(hot_score(score, published, fetched), 2),
     }
+    # v0.7：编辑流水线结果（未处理的条目这些键为 None）
+    for col, _typ in _EDITORIAL_COLUMNS:
+        if col == "title_zh":
+            continue
+        out[col] = row[col] if col in keys else None
+    if out.get("tags"):
+        try:
+            out["tags"] = json.loads(out["tags"])
+        except (TypeError, ValueError):
+            out["tags"] = []
+    else:
+        out["tags"] = []
     # B1：待中文整理（英文未翻译）→ 响应层实时计算（落点①），翻译完成自动消失
     if not title_cn and _needs_cn_translation(row["title"]):
         out["processing_status"] = "pending"
@@ -459,7 +498,8 @@ def pending_translation_counts() -> dict[str, int]:
     with _connect() as conn:
         rows = conn.execute(
             "SELECT source_name, title FROM news_items"
-            " WHERE (title_cn IS NULL OR title_cn = '') AND source_name NOT LIKE 'arXiv%'"
+            " WHERE (title_cn IS NULL OR title_cn = '') AND title_zh IS NULL"
+            " AND analyzed_at IS NULL AND source_name NOT LIKE 'arXiv%'"
         ).fetchall()
     counts: dict[str, int] = {}
     for r in rows:
@@ -736,7 +776,12 @@ def _blocked_sets() -> tuple[set[str], set[str], set[str]]:
 
 
 def _filter_blocked(items: list[dict]) -> list[dict]:
-    """条目级过滤：屏蔽的 URL / 来源 / 分类（分类按标题关键词规则）。"""
+    """条目级过滤：AI 预筛 BLOCK 的 + 用户屏蔽的 URL / 来源 / 分类。
+
+    v0.7：prefilter='BLOCK' 的条目（AIHOT 预筛判定与本行业无关）在公开面一律不出现，
+    这条不依赖用户是否配了屏蔽规则，所以放在早返回之前。
+    """
+    items = [it for it in items if it.get("prefilter") != "BLOCK"]
     urls, srcs, cats = _blocked_sets()
     if not (urls or srcs or cats):
         return items
