@@ -441,7 +441,13 @@ def get_hot_stories(page: int = 1, per_page: int = 20, max_per_source: int = 4, 
 
 
 def _compute_ranked_stories(profile: dict | None, max_per_source: int = 4) -> list[dict]:
-    """全量计算配额后的故事排行（聚类/画像/过滤/配额），供缓存层调用。"""
+    """全量计算配额后的故事排行（聚类/画像/过滤/配额），供缓存层调用。
+
+    v0.7 双轨：事件里有 selected=1 成员（已过编辑流水线）→ 按 hot_v2.heat 排
+    （AIHOT 算法：参与者数、24h 半衰）；否则回退 story_score。
+    部署后流水线跑完之前热榜不会空窗，跑完后自然切换。
+    """
+    from .hot_v2 import rank as heat_rank
     from .profile import apply_profile_to_stories
     from .stories import group_stories, story_score
 
@@ -449,14 +455,26 @@ def _compute_ranked_stories(profile: dict | None, max_per_source: int = 4) -> li
         rows = conn.execute("SELECT * FROM news_items").fetchall()
     items = _filter_blocked([_row_to_dict(r) for r in rows])
     stories = group_stories(items)
-    for st in stories:
-        st["_score"] = story_score(st)
-    stories = apply_profile_to_stories(stories, profile)
-    stories.sort(key=lambda s: s["_score"], reverse=True)
     # 故事级分类屏蔽：代表条目的话题被屏蔽则整故事不出现
     _, _, cats = _blocked_sets()
     if cats:
         stories = [s for s in stories if classify(s["representative"]["title"]) not in cats]
+
+    # v0.7 双轨：有 selected=1 成员（已过编辑流水线）按 hot_v2.heat 排，
+    # 否则回退 story_score。_score 必须在 apply_profile 之前就位（它会读/乘）。
+    has_selected = any(m.get("selected") == 1 for s in stories for m in s["members"])
+    if has_selected:
+        heated = {id(s): h for s, h in zip(stories, heat_rank(stories))}
+        for st in stories:
+            h = heated.get(id(st))
+            st["_score"] = h["heat"] if h else 0.0
+            st["_heat_v2"] = h["heat"] if h else 0.0
+            st["_participants"] = h["participants"] if h else 0
+    else:
+        for st in stories:
+            st["_score"] = story_score(st)
+    stories = apply_profile_to_stories(stories, profile)
+    stories.sort(key=lambda s: s["_score"], reverse=True)
     ranked: list[dict] = []
     per_source: dict[str, int] = {}
     for st in stories:
@@ -466,6 +484,9 @@ def _compute_ranked_stories(profile: dict | None, max_per_source: int = 4) -> li
             continue
         per_source[src] = per_source.get(src, 0) + 1
         rep["hot_score"] = round(st["_score"], 2)
+        if "_heat_v2" in st:
+            rep["heat"] = round(st["_heat_v2"], 2)
+            rep["participants"] = st["_participants"]
         rep["_story"] = {
             "count": len(st["members"]),
             "sources": st["sources"],
