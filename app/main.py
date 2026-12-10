@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from . import agent as agent_mod, classifier, db, free_tiers, heat, profile as profile_mod, providers, radar, scheduler, summarizer, updatecheck
+from .editorial import taxonomy
 from .fetch_all import run_once
 from .logutil import setup_logging
 
@@ -28,6 +29,9 @@ templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "..", "templates"))
 templates.env.filters["source_color"] = heat.source_color
 templates.env.globals["why_text"] = heat.why_text
 templates.env.globals["badge"] = heat.badge
+# v0.7：AIHOT 分类 key → 中文标签（卡片推荐理由行用）
+_CATEGORY_LABELS = {c["key"]: c["label"] for c in taxonomy.CATEGORIES}
+templates.env.globals["category_label"] = lambda k: _CATEGORY_LABELS.get(k, k)
 STATIC_DIR = os.path.join(BASE_DIR, "..", "static")
 
 PER_PAGE = 20
