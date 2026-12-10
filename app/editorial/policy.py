@@ -15,7 +15,10 @@ tier 的含义：tier 决定一个源要不要走评分环节，以及多少分�
 
 from __future__ import annotations
 
+import logging
 import os
+
+logger = logging.getLogger("ai-news-oss")
 
 # 每个 tier 的入选门槛（attention 分）。
 TIER_THRESHOLD: dict[str, int] = {"T1": 60, "T1_5": 65, "T2": 76}
@@ -82,14 +85,22 @@ _DAILY_CAP_ENV = "EDITORIAL_DAILY_CAP"
 
 
 def daily_cap() -> int:
-    """当日 LLM 调用上限；``0``（或未设置/非法）= 不限。
+    """当日 LLM 调用上限；``0``（或未设置）= 不限。
 
     每次调用都重新读环境变量：测试和运维都靠 monkeypatch/setenv 在运行期改这个开关。
+    取值非法（非整数、负数）时**大声退回 0**：写错了就当没设，但日志里必须留下痕迹——
+    静默把上限变成"不限"会让这个开关形同虚设，而它存在的意义就是防跑飞。
     """
+    raw = os.environ.get(_DAILY_CAP_ENV, "0").strip()
     try:
-        return int(os.environ.get(_DAILY_CAP_ENV, "0"))
-    except ValueError:  # 填了非数字就当没设，别让整轮流水线崩掉
+        n = int(raw)
+    except ValueError:
+        logger.warning("EDITORIAL_DAILY_CAP=%r 不是整数，按 0（不限）处理", raw)
         return 0
+    if n < 0:
+        logger.warning("EDITORIAL_DAILY_CAP=%d 为负，按 0 处理", n)
+        return 0
+    return n
 
 
 def threshold_for(source_name: str) -> int | None:

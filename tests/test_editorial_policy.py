@@ -1,4 +1,5 @@
 import importlib
+import logging
 import pkgutil
 
 from app import fetchers
@@ -23,7 +24,7 @@ def test_every_fetcher_source_name_is_classified():
     untiered_ok = {"GitHub Trending", "GitHub Releases", "Star 飙升", "arXiv", "模型雷达",
                    "r/LocalLLaMA", "Product Hunt", "Hacker News AI", "TLDR AI", "The Rundown",
                    "Superhuman", "Tessl"}
-    seen = 0
+    seen: set[str] = set()
     skipped: list[str] = []
     for m in pkgutil.iter_modules(fetchers.__path__):
         try:
@@ -34,10 +35,42 @@ def test_every_fetcher_source_name_is_classified():
         name = getattr(mod, "SOURCE_NAME", None)
         if not name:
             continue
-        seen += 1
+        seen.add(name)
         assert name in policy.SOURCE_TIER or name in untiered_ok, f"{name} 未分类"
-    assert seen >= 30, f"只读到 {seen} 个 SOURCE_NAME，枚举可能失效；导入失败：{skipped}"
+    assert len(seen) >= 30, f"只读到 {len(seen)} 个 SOURCE_NAME，枚举可能失效；导入失败：{skipped}"
     assert not skipped, f"这些抓取器导入失败，未能校验：{skipped}"
+    # 反向：SOURCE_TIER 里不能有已经不存在（改名/删除）的源，否则门槛表会烂掉却没人发现。
+    assert set(policy.SOURCE_TIER) - seen == set()
+
+
+def test_source_tier_exact_snapshot():
+    """整张表逐条钉死：只查归属的话，把「量子位」改成 T1 这种错也能通过。"""
+    assert policy.SOURCE_TIER == {
+        # T1
+        "OpenAI": "T1",
+        "Anthropic": "T1",
+        "Google DeepMind": "T1",
+        "Google Research": "T1",
+        "Meta AI": "T1",
+        "Mistral AI": "T1",
+        "NVIDIA Blog": "T1",
+        "HuggingFace": "T1",
+        "Microsoft Research": "T1",
+        "xAI": "T1",
+        "Cohere": "T1",
+        # T1_5
+        "Azure AI Blog": "T1_5",
+        # T2
+        "TechCrunch AI": "T2",
+        "Ars Technica AI": "T2",
+        "VentureBeat AI": "T2",
+        "MIT News AI": "T2",
+        "The Batch": "T2",
+        "MarkTechPost": "T2",
+        "AIHOT": "T2",
+        "IT之家": "T2",
+        "量子位": "T2",
+    }
 
 
 def test_daily_cap_default_unlimited(monkeypatch):
@@ -47,6 +80,32 @@ def test_daily_cap_default_unlimited(monkeypatch):
     assert policy.daily_cap() == 1500
     monkeypatch.setenv("EDITORIAL_DAILY_CAP", "0")
     assert policy.daily_cap() == 0
+
+
+def test_daily_cap_malformed_or_negative_is_zero_and_warns(monkeypatch, caplog):
+    """写错的值不能静默变成「不限」：退回 0 但必须留日志，否则开关形同虚设。"""
+    monkeypatch.setenv("EDITORIAL_DAILY_CAP", "1,500")
+    with caplog.at_level(logging.WARNING, logger="ai-news-oss"):
+        assert policy.daily_cap() == 0
+    assert any("EDITORIAL_DAILY_CAP" in r.getMessage() for r in caplog.records)
+
+    caplog.clear()
+    monkeypatch.setenv("EDITORIAL_DAILY_CAP", "abc")
+    with caplog.at_level(logging.WARNING, logger="ai-news-oss"):
+        assert policy.daily_cap() == 0
+    assert any("不是整数" in r.getMessage() for r in caplog.records)
+
+    caplog.clear()
+    monkeypatch.setenv("EDITORIAL_DAILY_CAP", "-5")
+    with caplog.at_level(logging.WARNING, logger="ai-news-oss"):
+        assert policy.daily_cap() == 0
+    assert any("为负" in r.getMessage() for r in caplog.records)
+
+    # 前后空白应被 strip 掉，避免 " 1500 " 这种手滑也被判非法
+    caplog.clear()
+    monkeypatch.setenv("EDITORIAL_DAILY_CAP", " 1500 ")
+    assert policy.daily_cap() == 1500
+    assert not [r for r in caplog.records if "EDITORIAL_DAILY_CAP" in r.getMessage()]
 
 
 def test_source_entity_values_exist_in_taxonomy():
