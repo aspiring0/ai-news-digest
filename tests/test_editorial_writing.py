@@ -102,3 +102,40 @@ def test_build_material_has_source_and_material():
     assert "<material>" in s and "</material>" in s
     assert "正文：\nOpenAI 发布 GPT-5。" in s
     assert s.rstrip().endswith("原文链接：https://openai.com/blog/x\n</material>")
+
+
+def test_render_context_source_line_without_kind_or_tier():
+    s = writing.render_context(_item())
+    assert "【来源】OpenAI（未标注，tier=未分级）" in s
+
+
+def test_render_context_source_line_tier_only():
+    s = writing.render_context(_item(tier="T1"))
+    assert "【来源】OpenAI（未标注，tier=T1）" in s
+
+
+def test_identity_context_org_name_source():
+    # Google DeepMind 是 google 的 orgName，不是 displayTag/alias：source 行必须能认出来。
+    s = writing.identity_context({"source_name": "Google DeepMind", "url": "https://blog.google/x"})
+    assert s == "文档发布域主体=google\n来源账号主体=google"
+
+
+def test_identity_context_source_owner_injection():
+    # Task 5/6 的接缝：source_owner_entity_id 命中 ENTITIES 时优先，不再靠 source_name 反查。
+    s = writing.identity_context({"source_name": "自定义源", "source_owner_entity_id": "openai"})
+    assert s == "来源账号主体=openai"
+
+
+def test_render_context_publication_time_beijing_suffix():
+    s = writing.render_context(_item(publication_time="2026-12-09T10:00:00.000Z"))
+    assert "【发布时间】2026-12-09 18:00（北京时间）" in s
+
+
+def test_render_context_publication_time_date_only():
+    s = writing.render_context(_item(publication_time="2026-12-09"))
+    assert "【发布时间】2026-12-09（原文仅有日期，时刻未知）" in s
+
+
+def test_render_context_publication_time_history_suffix():
+    s = writing.render_context(_item())   # 无 publication_time：原始精度未知
+    assert "【发布时间】2026-12-09 18:00（历史记录，原始精度未知）" in s

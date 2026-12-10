@@ -6,7 +6,7 @@ r"""写作层：喂给模型的材料文本、模型输出的解析、身份守�
 入参约定（dict，缺键即视为没有该字段）：
   url / title / source_name / body / summary / published_at / author
   可选扩展：source_kind（或 kind）、tier、source_tags、media、quoted、first_party、
-           translation_zh
+           translation_zh、publication_time、source_owner_entity_id
 
 与 TS 的差异（有意为之，见 task-4-report.md）：
 - 本期数据没有 ``x_post``，推文/引用只做最小支持（``quoted`` 是 ``{text, handle}`` 或字符串）。
@@ -69,12 +69,34 @@ def _cap(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit]
 
 
-def _join_time(value: object) -> str:
-    """发布时间：datetime 转北京时间 ``YYYY-MM-DD HH:MM``；字符串原样。"""
+def _as_datetime(value: object) -> datetime | None:
+    """datetime 或 ISO 字符串 → 带时区的 datetime；无时区按 UTC（DB 里存的是 UTC）。"""
     if isinstance(value, datetime):
-        moment = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-        return moment.astimezone(_BEIJING).strftime("%Y-%m-%d %H:%M")
-    return _text(value)
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    try:
+        moment = datetime.fromisoformat(_text(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _describe_publication_time(value: object, source: object = None) -> str:
+    """发布时间 + 精度说明（dates.ts:136-141 / 契约 time.ts 的北京时间口径）。
+
+    ``publication_time`` 是 ``YYYY-MM-DD``（原文只有日期）或 ISO 时刻（原文有时刻）；
+    缺失说明是丢了原始精度的历史记录——三种后缀必须写清，模型才知道这个时刻有多可信。
+    """
+    if not value:
+        return "未知"
+    moment = _as_datetime(value)
+    if moment is None:
+        return _text(value)  # 解析不了就原样给模型，不编造
+    printed = _text(source)
+    if not printed:
+        return f"{moment.astimezone(_BEIJING):%Y-%m-%d %H:%M}（历史记录，原始精度未知）"
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", printed):
+        return f"{printed}（原文仅有日期，时刻未知）"
+    return f"{moment.astimezone(_BEIJING):%Y-%m-%d %H:%M}（北京时间）"
 
 
 def _kind_label(kind: str) -> str:
@@ -89,12 +111,20 @@ def _entity_key(value: str) -> str:
 def _build_source_to_entity() -> dict[str, str]:
     """source_name → 实体 id 反查表（Task 5 的 policy.SOURCE_ENTITY 建成前的等价物）。
 
-    用 ``displayTag`` 和每条 ``aliases``：``OpenAI``→``openai``。``Google DeepMind``
-    这类组织名不在表里（它属于 google 但别名只有 DeepMind），留给域名匹配兜底。
+    索引 ``name`` / ``aliases`` / ``orgNames`` / ``otherNames`` / ``displayTag``（vocabulary.ts:34
+    的 entityNames 口径）：``OpenAI``→``openai``、``Google DeepMind``/``Microsoft Research``→
+    对应公司，否则 T1 源的 ``来源账号主体`` 会整片缺失。
     """
     mapping: dict[str, str] = {}
     for entity_id, entity in taxonomy.ENTITIES.items():
-        for name in (entity.get("displayTag"), *entity.get("aliases", ())):
+        names = (
+            entity.get("displayTag"),
+            entity.get("name"),
+            *entity.get("aliases", ()),
+            *entity.get("orgNames", ()),
+            *entity.get("otherNames", ()),
+        )
+        for name in names:
             if name:
                 mapping.setdefault(_entity_key(str(name)), entity_id)
     return mapping
@@ -129,7 +159,10 @@ def identity_context(item: dict) -> str:
     publisher = _publisher_entity_id(item.get("url"))
     if publisher:
         facts.append(f"文档发布域主体={publisher}")
-    owner = _SOURCE_TO_ENTITY.get(_entity_key(_text(item.get("source_name"))))
+    # Task 5/6 可以直接注入实体 id（SOURCE_ENTITY 的接缝，避免为了一个映射反向依赖他们）。
+    owner = _text(item.get("source_owner_entity_id"))
+    if owner not in taxonomy.ENTITIES:
+        owner = _SOURCE_TO_ENTITY.get(_entity_key(_text(item.get("source_name"))))
     if owner:
         facts.append(f"来源账号主体={owner}")
     return "\n".join(facts) if facts else "未识别到明确发布主体"
@@ -165,14 +198,11 @@ def _quoted(item: dict) -> dict | None:
 def render_context(item: dict, *, annotate_quoted: bool = False) -> str:
     """把一篇新闻渲染成模型读的材料文本（顺序照 spec §5.9 / writing.ts:82-113）。"""
     name = _text(item.get("source_name")) or "（未知来源）"
-    kind = _text(item.get("source_kind")) or _text(item.get("kind"))
-    tier = _text(item.get("tier"))
-    header = f"【来源】{name}"
-    if kind:
-        header += f"（{kind}，tier={tier or '未分级'}）"
-    elif tier:
-        header += f"（tier={tier}）"
-    lines: list[str] = [header]
+    # §5.9 的形状是固定的：没有 kind/tier 也要占位，不能退化成「【来源】名字」——T6 只传 tier
+    # 时（policy.SOURCE_TIER）这个括号必须还在。
+    kind = _text(item.get("source_kind")) or _text(item.get("kind")) or "未标注"
+    tier = _text(item.get("tier")) or "未分级"
+    lines: list[str] = [f"【来源】{name}（{kind}，tier={tier}）"]
 
     tags = item.get("source_tags") or []
     if isinstance(tags, (list, tuple)) and tags:
@@ -184,7 +214,9 @@ def render_context(item: dict, *, annotate_quoted: bool = False) -> str:
         lines.append("【作者】" + " · ".join(p for p in (author, f"@{handle}" if handle else "") if p))
 
     if item.get("published_at"):
-        lines.append(f"【发布时间】{_join_time(item['published_at'])}")
+        lines.append(
+            f"【发布时间】{_describe_publication_time(item['published_at'], item.get('publication_time'))}"
+        )
 
     media = _media_parts(item)
     if media:
@@ -243,7 +275,9 @@ def build_material(item: dict) -> str:
         "<material>",
     ]
     if item.get("published_at"):
-        lines.append(f"发布时间：{_join_time(item['published_at'])}")
+        lines.append(
+            f"发布时间：{_describe_publication_time(item['published_at'], item.get('publication_time'))}"
+        )
     if _text(item.get("author")):
         lines.append(f"作者：{_text(item.get('author'))}")
     lines.append(f"标题：{_text(item.get('title'))}")
