@@ -191,3 +191,21 @@ def test_pending_translation_counts_excludes_analyzed(clean_db):
         c.execute("UPDATE news_items SET analyzed_at = '2026-12-10T00:00:00+00:00' WHERE url = 'https://e.com/1'")
     counts = db.pending_translation_counts()
     assert counts.get("OpenAI") == 1
+
+
+def test_tick_bumps_data_version_for_hot_cache(clean_db, monkeypatch):
+    """写回后必须让热榜缓存失效，否则 BLOCK 条目会一直挂到下次抓取。"""
+    db.insert_items([_row("https://e.com/1", "OpenAI")])
+    before = db._data_version
+    monkeypatch.setattr(analyze, "run", lambda it: _analysis())
+    runner.tick()
+    assert db._data_version > before
+
+
+def test_tick_no_bump_when_nothing_done(clean_db):
+    db.insert_items([_row("https://e.com/1", "OpenAI")])
+    with db._connect() as c:
+        c.execute("UPDATE news_items SET analyzed_at = '2026-12-10T00:00:00+00:00'")
+    before = db._data_version
+    runner.tick()
+    assert db._data_version == before

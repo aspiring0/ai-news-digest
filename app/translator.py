@@ -96,7 +96,7 @@ def translate_untranslated(limit: int = 60) -> int:
     with db._connect() as conn:
         rows = conn.execute(
             "SELECT url, title FROM news_items"
-            " WHERE (title_cn IS NULL OR title_cn = '' AND title_zh IS NULL)"
+            " WHERE (title_cn IS NULL OR title_cn = '') AND title_zh IS NULL"
             " AND analyzed_at IS NULL"  # v0.7：已走编辑流水线的条目有 title_zh，不再重复翻译
             " AND source_name NOT LIKE 'arXiv%'"  # 论文流不占翻译配额（~45 条/日会吃掉 60 条/轮预算），保持英文展示
             " ORDER BY COALESCE(published_at, fetched_at) DESC",

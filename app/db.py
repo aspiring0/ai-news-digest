@@ -272,10 +272,16 @@ def _parse(s: str | None) -> datetime | None:
         return None
 
 
-def insert_items(rows: list[dict]) -> tuple[int, int]:
-    """批量入库；按 URL 去重（已存在则跳过，但会回填缺失的 RSS 摘要）。返回 (新增数, 跳过数)。"""
+def bump_data_version() -> None:
+    """让热榜缓存失效。v0.7：editorial.runner 写回（BLOCK/selected/评分）后调，
+    否则 BLOCK 条目会一直挂在缓存里直到下次抓取。"""
     global _data_version
     _data_version += 1
+
+
+def insert_items(rows: list[dict]) -> tuple[int, int]:
+    """批量入库；按 URL 去重（已存在则跳过，但会回填缺失的 RSS 摘要）。返回 (新增数, 跳过数)。"""
+    bump_data_version()
     added, skipped = 0, 0
     with _connect() as conn:
         for r in rows:

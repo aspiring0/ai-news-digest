@@ -109,4 +109,8 @@ def tick(limit: int | None = None) -> dict:
         "[editorial] 本轮处理 %d（异常 %d），超窗跳过 %d，今日调用 %d",
         processed, errors, skipped_window, llm._calls_today(),
     )
+    # 写回了就让热榜缓存失效：BLOCK 条目要立刻从公开面消失，精选/评分要立刻反映到排序。
+    # 一轮只 bump 一次（不是每条），避免缓存抖动。
+    if processed or skipped_window:
+        db.bump_data_version()
     return {"processed": processed, "skipped_window": skipped_window, "errors": errors, "calls": llm._calls_today()}
