@@ -49,7 +49,8 @@ def test_heat_empty():
 
 def test_heat_uses_now_default():
     """不传 now 用当前时间，不抛。"""
-    assert hot_v2.heat([_m("A", 1)]) > 0
+    published_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    assert hot_v2.heat([_m("A", 1, published_at=published_at)]) > 0
 
 
 # ---------------- rank ----------------
